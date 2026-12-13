@@ -79,7 +79,7 @@ This repository includes `render.yaml` and `.node-version` (`22.14.0`):
 
 1. Connect your GitHub repository in Render as a **Web Service** (or use `render.yaml` Blueprint).
 2. Set `COINGECKO_PRO_API_KEY`, `NEXT_PUBLIC_APP_URL` (your `https://...onrender.com` URL), and optionally `JUPITER_API_KEY` in Render Environment Variables.
-3. Build command: `npm ci && npm run build`
+3. Build command: `npm ci --include=dev && npm run build`
 4. Start command: `npm run start`
 5. Health check path: `/api/health`
 
