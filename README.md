@@ -6,16 +6,23 @@
 
 ## Demo & Submission Links
 
-- **Live App (Render):** `[Add Render URL here]`
+- **Live App (Render):** https://harvest-solana-tax.onrender.com/
 - **Demo Video (<= 3 min):** `[Add YouTube / Loom / X link here]`
-- **Solana Actions Blink Endpoint:** `/api/actions/tax-preview` (routed via `/actions.json`)
+- **Solana Actions Blink Endpoint:** https://harvest-solana-tax.onrender.com/api/actions/tax-preview (routed via https://harvest-solana-tax.onrender.com/actions.json)
 
 ### Screenshots
 
-1. `Landing & Interactive Demo CTA` — `[docs/screenshots/01-landing.png]`
-2. `Tax Method Comparison (FIFO vs LIFO vs HIFO)` — `[docs/screenshots/02-overview.png]`
-3. `1-Click Batched Tax-Loss Harvest Queue & Rug Guard` — `[docs/screenshots/03-harvest.png]`
-4. `Form 8949 Audit Trail & API Inspector` — `[docs/screenshots/04-reports.png]`
+#### 1. Landing & Interactive Demo CTA
+![Harvest Landing & Interactive Demo](docs/screenshots/01-landing.png)
+
+#### 2. Tax-Bill Savings Plan & Method Comparison (FIFO vs LIFO vs HIFO)
+![Tax Method Comparison — FIFO vs LIFO vs HIFO](docs/screenshots/02-overview.png)
+
+#### 3. 1-Click Batched Tax-Loss Harvest Queue & Rug Guard
+![1-Click Batched Solana Tax-Loss Harvest Queue & Rug Guard](docs/screenshots/03-harvest.png)
+
+#### 4. Form 8949 Audit Trail & CoinGecko Citations
+![Form 8949 Audit Trail & CoinGecko Citations](docs/screenshots/04-reports.png)
 
 ---
 
