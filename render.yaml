@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: harvest-solana-tax
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: NODE_ENV
+        value: production
+      - key: COINGECKO_PRO_API_KEY
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false
+      - key: SOLANA_MAINNET_RPC_URL
+        value: https://api.mainnet-beta.solana.com
+      - key: NEXT_PUBLIC_SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: HARVEST_CACHE_DB_PATH
+        value: /tmp/harvest-cache.sqlite

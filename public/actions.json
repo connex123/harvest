@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "pathPattern": "/api/actions/**",
+      "apiPath": "/api/actions/**"
+    },
+    {
+      "pathPattern": "/harvest",
+      "apiPath": "/api/actions/tax-preview"
+    }
+  ]
+}

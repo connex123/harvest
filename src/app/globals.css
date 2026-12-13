@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #fafafa;
+  --bg-card: #ffffff;
+  --border-subtle: #e5e7eb;
+  --text-primary: #0f172a;
+  --text-muted: #64748b;
+  --accent-profit: #10b981;
+  --accent-harvest: #0284c7;
+  --accent-warning: #f59e0b;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp vertically-centered select controls across Chromium/Windows/macOS */
+select {
+  line-height: 1.35;
+  padding: 0.45rem 0.65rem;
+}
+
+/* Light-mode fintech overrides for Solana Wallet Adapter UI */
+.wallet-adapter-button {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+  border-radius: 0.625rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  height: 2.375rem !important;
+  padding: 0 1rem !important;
+  line-height: 1 !important;
+  transition: background-color 150ms ease !important;
+}
+
+.wallet-adapter-button:hover:not([disabled]) {
+  background-color: #1e293b !important;
+}
+
+.wallet-adapter-modal-wrapper {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.12) !important;
+}
+
+.wallet-adapter-modal-title {
+  color: #0f172a !important;
+}
+
+.wallet-adapter-modal-list .wallet-adapter-button {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border: 1px solid #e5e7eb !important;
+}
+
+.wallet-adapter-modal-list .wallet-adapter-button:hover {
+  background-color: #f1f5f9 !important;
+}
