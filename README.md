@@ -88,7 +88,8 @@ This repository includes `render.yaml` and `.node-version` (`22.14.0`):
 2. Set `COINGECKO_PRO_API_KEY`, `NEXT_PUBLIC_APP_URL` (your `https://...onrender.com` URL), and optionally `JUPITER_API_KEY` in Render Environment Variables.
 3. Build command: `npm install --include=dev --no-audit --no-fund && npm run build`
 4. Start command: `npm run start`
-5. Health check path: `/api/health`
+5. Health check path: `/api/health` (supports both `GET` and `HEAD` requests)
+6. **Zero cold starts (free tier):** Add a free 5-minute UptimeRobot or cron-job.org HTTP(S) monitor pointing at `https://harvest-solana-tax.onrender.com/api/health` (stays within Render's 750 free hours/month and keeps the CoinGecko WebSocket + SQLite cache warm).
 
 ---
 

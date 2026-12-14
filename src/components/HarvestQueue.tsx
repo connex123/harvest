@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { VersionedTransaction } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import {
@@ -21,7 +22,6 @@ import { TokenAvatar } from '@/components/TokenAvatar';
 import { HARVEST_TARGET_ASSETS, SOLANA_USDC_MINT } from '@/lib/constants';
 import {
   formatCurrencyAmount,
-  formatTokenPrice,
   simulatePostHarvestTax,
 } from '@/lib/tax/lotEngine';
 import { HarvestPosition } from '@/lib/tax/types';
@@ -226,12 +226,11 @@ export function HarvestQueue() {
           )} ${targetAsset.symbol} (${formatCurrencyAmount(
             quoteData.totalEstimatedOutUsd * fxRate,
             currency
-          )}). Overview, Holdings & Tax Reports updated.`
+          )}). Your 2026 Summary & Tax Packet are updated.`
         );
         return;
       }
 
-      // Live wallet mode: require executable Jupiter v2 transactions
       const executable = quotes.filter((q) => q.transaction && q.requestId);
       if (executable.length === 0) {
         const warningHint =
@@ -326,55 +325,18 @@ export function HarvestQueue() {
 
   if (!payload) return null;
 
+  const receivePreviewText = isTargetStablecoin
+    ? `${formatCurrencyAmount(
+        (projection?.estimatedProceedsUsd ?? 0) * fxRate,
+        currency
+      )} ${targetAsset.symbol}`
+    : `${estimatedTargetTokenQty.toFixed(3)} ${targetAsset.symbol} (~${formatCurrencyAmount(
+        (projection?.estimatedProceedsUsd ?? 0) * fxRate,
+        currency
+      )})`;
+
   return (
     <div className="space-y-5">
-      {/* Header & Target Asset Controls */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900">
-              Year-End Harvest Queue ({liveEnrichedReady.length} Eligible)
-            </h2>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                streamConnected
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              <Radio className="h-3 w-3" />
-              {streamConnected ? 'Live CoinGecko Stream' : 'CoinGecko Pool Feed'}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Safety-verified by CoinGecko: pool liquidity ≥ $10,000, GeckoTerminal GT Score ≥ 40, and swap output &gt; $1.00.
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <div>
-            <label
-              htmlFor="target-output-asset"
-              className="block text-[11px] font-semibold text-slate-500"
-            >
-              Swap Harvest Proceeds Into
-            </label>
-            <select
-              id="target-output-asset"
-              value={targetOutputMint}
-              onChange={(e) => setTargetOutputMint(e.target.value)}
-              className="mt-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none"
-            >
-              {HARVEST_TARGET_ASSETS.map((a) => (
-                <option key={a.mint} value={a.mint}>
-                  {a.symbol} — {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
       {/* Feedback Alerts */}
       {execMessage && (
         <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -406,27 +368,61 @@ export function HarvestQueue() {
         </div>
       )}
 
-      {/* Selectable Positions List */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-3">
-          <span className="text-xs font-semibold text-slate-600">
-            {selectedPositions.length} of {liveEnrichedReady.length} selected
-          </span>
-          <div className="flex items-center gap-3 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={selectAllHarvestMints}
-              className="text-sky-700 hover:text-sky-900"
+      {/* Main Calm Checklist Card with Merged Controls */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-sm font-bold text-slate-900">
+              {liveEnrichedReady.length} safe tokens ready
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                streamConnected
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-slate-200/70 text-slate-600'
+              }`}
             >
-              Select All
-            </button>
-            <button
-              type="button"
-              onClick={clearHarvestMints}
-              className="text-slate-500 hover:text-slate-800"
+              <Radio className="h-3 w-3" />
+              {streamConnected ? 'Live prices' : 'CoinGecko feed'}
+            </span>
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-2.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={selectAllHarvestMints}
+                className="text-emerald-700 hover:text-emerald-900"
+              >
+                Select All
+              </button>
+              <span className="text-slate-300">·</span>
+              <button
+                type="button"
+                onClick={clearHarvestMints}
+                className="text-slate-500 hover:text-slate-800"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <label
+              htmlFor="target-output-asset"
+              className="whitespace-nowrap text-xs font-medium text-slate-500"
             >
-              Clear
-            </button>
+              Receive in
+            </label>
+            <select
+              id="target-output-asset"
+              value={targetOutputMint}
+              onChange={(e) => setTargetOutputMint(e.target.value)}
+              className="whitespace-nowrap rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none"
+            >
+              {HARVEST_TARGET_ASSETS.map((a) => (
+                <option key={a.mint} value={a.mint}>
+                  {a.symbol} — {a.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -440,11 +436,22 @@ export function HarvestQueue() {
           <div className="divide-y divide-slate-100">
             {liveEnrichedReady.map((pos) => {
               const checked = selectedHarvestMints.includes(pos.mint);
+              const safetyTooltip = `GeckoTerminal GT Score: ${
+                pos.gtScore !== null ? Math.round(pos.gtScore) : 'OK'
+              }/100 · Pool Liquidity: ${formatCurrencyAmount(
+                pos.topPoolReserveUsd * fxRate,
+                currency
+              )} · ${
+                pos.safetyFlags.mintRenounced && pos.safetyFlags.freezeRenounced
+                  ? 'Mint & Freeze Authorities Renounced'
+                  : 'Token Authority Active'
+              }`;
+
               return (
                 <label
                   key={pos.mint}
-                  className={`flex cursor-pointer flex-col justify-between gap-4 px-5 py-4 transition-colors sm:flex-row sm:items-center ${
-                    checked ? 'bg-sky-50/40' : 'hover:bg-slate-50'
+                  className={`flex cursor-pointer flex-col justify-between gap-3 px-5 py-4 transition-colors sm:flex-row sm:items-center ${
+                    checked ? 'bg-emerald-50/30' : 'hover:bg-slate-50/70'
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
@@ -452,7 +459,7 @@ export function HarvestQueue() {
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleHarvestMint(pos.mint)}
-                      className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                     />
                     <TokenAvatar symbol={pos.symbol} logoUrl={pos.logoUrl} />
                     <div>
@@ -461,56 +468,26 @@ export function HarvestQueue() {
                           {pos.symbol}
                         </span>
                         <span className="text-xs text-slate-500">{pos.name}</span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                           <ShieldCheck className="h-3 w-3" />
-                          GT {pos.gtScore !== null ? Math.round(pos.gtScore) : 'OK'} · Liq{' '}
-                          {formatCurrencyAmount(pos.topPoolReserveUsd * fxRate, currency)}
-                          <InfoTooltip
-                            label="CoinGecko Safety Check"
-                            text="GeckoTerminal GT Score (0-100) checks pool liquidity depth, age, holder distribution, and onchain contract checks."
-                          />
+                          Safety checked
+                          <InfoTooltip label="CoinGecko Safety Details" text={safetyTooltip} />
                         </span>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-slate-500">
-                        <span className="tabular-nums">
-                          Qty: {pos.balance.toLocaleString('en-US', { maximumFractionDigits: 4 })}
-                        </span>
-                        <span>·</span>
-                        <span className="tabular-nums">
-                          Spot: {formatTokenPrice(pos.currentPriceUsd, currency, fxRate)}
-                        </span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1">
-                          {pos.safetyFlags.mintRenounced && pos.safetyFlags.freezeRenounced
-                            ? 'Mint & Freeze Renounced'
-                            : 'Authority Active'}
-                          <InfoTooltip
-                            label="Token Authorities"
-                            text="Renounced mint & freeze authorities mean no developer can inflate supply or freeze your wallet tokens."
-                          />
-                        </span>
+                      <div className="mt-1 tabular-nums text-xs text-slate-500">
+                        {pos.balance.toLocaleString('en-US', { maximumFractionDigits: 4 })}{' '}
+                        {pos.symbol} · Worth ~
+                        {formatCurrencyAmount(pos.currentValueUsd * fxRate, currency)}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-6 pl-7 sm:justify-end sm:pl-0">
-                    <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Unrealized Loss</div>
-                      <div className="tabular-nums text-sm font-bold text-sky-700">
-                        {formatCurrencyAmount(pos.unrealizedPnlFiat, currency)}
-                      </div>
+                  <div className="pl-7 sm:pl-0 sm:text-right">
+                    <div className="tabular-nums text-sm font-bold text-emerald-700">
+                      Saves +{formatCurrencyAmount(pos.estimatedTaxSavingsFiat, currency)}
                     </div>
-                    <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Max Tax Savings</div>
-                      <div className="tabular-nums text-sm font-bold text-emerald-700">
-                        +{formatCurrencyAmount(pos.estimatedTaxSavingsFiat, currency)}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Est. Proceeds</div>
-                      <div className="tabular-nums text-sm font-semibold text-slate-900">
-                        ~{formatCurrencyAmount(pos.currentValueUsd * fxRate, currency)}
-                      </div>
+                    <div className="mt-0.5 tabular-nums text-xs text-slate-500">
+                      Loss {formatCurrencyAmount(pos.unrealizedPnlFiat, currency)}
                     </div>
                   </div>
                 </label>
@@ -520,80 +497,83 @@ export function HarvestQueue() {
         )}
       </div>
 
-      {/* Non-overlapping Docked Batch Execution Summary Bar */}
+      {/* Calm Action Bar */}
       {projection && selectedPositions.length > 0 && (
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-900/10 bg-slate-900 p-5 text-white shadow-lg lg:flex-row lg:items-center">
-          <div>
-            <div className="text-xs font-medium text-slate-300">
-              {payload.mode === 'demo'
-                ? 'Interactive Demo Batch Preview · Jupiter Swap v2 Quote'
-                : canSignLive
-                  ? `Ready to Sign (${publicKey?.toBase58().slice(0, 4)}...${publicKey?.toBase58().slice(-4)})`
-                  : publicKey
-                    ? 'Viewing Pasted Wallet (Read-Only Simulation — Connect matching wallet to execute)'
-                    : 'Connect Phantom or Solflare to sign live, or simulate tax impact'}
+        <div className="space-y-2.5">
+          <div className="flex flex-col justify-between gap-4 rounded-2xl bg-slate-900 p-5 text-white shadow-md sm:flex-row sm:items-center">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-slate-300">
+                {payload.mode === 'demo'
+                  ? 'Interactive Demo Preview'
+                  : canSignLive
+                    ? `Ready to Sign (${publicKey?.toBase58().slice(0, 4)}...${publicKey?.toBase58().slice(-4)})`
+                    : publicKey
+                      ? 'Read-Only Preview (Connect matching wallet to execute live)'
+                      : 'Read-Only Preview (Connect Phantom / Solflare to sign live)'}
+              </div>
+              <div className="mt-1 tabular-nums text-base font-bold">
+                {projection.projectedTaxSavingsFiat > 0.5
+                  ? `Swap ${selectedPositions.length} token${selectedPositions.length > 1 ? 's' : ''} into ~${receivePreviewText} and save +${formatCurrencyAmount(projection.projectedTaxSavingsFiat, currency)} in 2026 tax`
+                  : `Swap ${selectedPositions.length} token${selectedPositions.length > 1 ? 's' : ''} into ~${receivePreviewText} to lock in ${formatCurrencyAmount(Math.abs(projection.harvestedLossFiat), currency)} loss`}
+              </div>
+              <div className="mt-1 text-xs text-emerald-300">
+                {projection.projectedTaxSavingsFiat > 0.5
+                  ? `Drops your projected 2026 tax bill from ${formatCurrencyAmount(projection.baselineTaxFiat, currency)} to ${formatCurrencyAmount(projection.projectedTaxFiat, currency)}`
+                  : `2026 crypto tax already at ${formatCurrencyAmount(0, currency)} — adds ${formatCurrencyAmount(Math.abs(projection.harvestedLossFiat), currency)} to your carryforward shield.`}
+              </div>
             </div>
-            <div className="mt-1 tabular-nums text-base font-bold">
-              Selling {selectedPositions.length} position{selectedPositions.length > 1 ? 's' : ''}{' '}
-              → Realizing {formatCurrencyAmount(projection.harvestedLossFiat, currency)} loss →
-              Receiving ~
-              {isTargetStablecoin
-                ? `${formatCurrencyAmount(projection.estimatedProceedsUsd * fxRate, currency)} (${estimatedTargetTokenQty.toFixed(2)} ${targetAsset.symbol})`
-                : `${estimatedTargetTokenQty.toFixed(3)} ${targetAsset.symbol} (~${formatCurrencyAmount(projection.estimatedProceedsUsd * fxRate, currency)})`}
-            </div>
-            <div className="mt-1 text-xs text-emerald-300">
-              {projection.projectedTaxSavingsFiat > 0.5 ? (
+
+            <button
+              type="button"
+              disabled={executing}
+              onClick={() => void handleHarvestExecution(false)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-sm transition-colors hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {executing ? (
                 <>
-                  Est. 2026 Cash Tax Savings: +
-                  {formatCurrencyAmount(projection.projectedTaxSavingsFiat, currency)} (drops 2026
-                  tax from {formatCurrencyAmount(projection.baselineTaxFiat, currency)} to{' '}
-                  {formatCurrencyAmount(projection.projectedTaxFiat, currency)})
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Preparing Swaps...
+                </>
+              ) : !canSignLive ? (
+                <>
+                  Simulate Batch Harvest
+                  <ArrowRight className="h-4 w-4" />
                 </>
               ) : (
                 <>
-                  2026 crypto tax already at {formatCurrencyAmount(0, currency)} — adds{' '}
-                  {formatCurrencyAmount(
-                    Math.abs(projection.harvestedLossFiat),
-                    currency
-                  )}{' '}
-                  to your ordinary-income offset &amp; carryforward shield.
+                  Swap {selectedPositions.length} Tokens &amp; Lock In Savings
+                  <ArrowRight className="h-4 w-4" />
                 </>
               )}
-            </div>
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={executing}
-            onClick={() => void handleHarvestExecution(false)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-sm transition-colors hover:bg-emerald-400 disabled:opacity-60"
-          >
-            {executing ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Building Jupiter v2 Orders...
-              </>
-            ) : !canSignLive ? (
-              <>
-                Simulate 1-Click Batch Harvest
-                <ArrowRight className="h-4 w-4" />
-              </>
-            ) : (
-              <>
-                Harvest {selectedPositions.length} Losses to {targetAsset.symbol}
-                <ArrowRight className="h-4 w-4" />
-              </>
-            )}
-          </button>
+          <div className="text-center">
+            <Link
+              href="/reports"
+              className="text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline"
+            >
+              Skip for now — go to Step 3: Download Tax Forms →
+            </Link>
+          </div>
         </div>
       )}
 
       {/* Persistent Completed Harvest Receipts */}
       {receipts.length > 0 && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5">
-          <h3 className="text-sm font-bold text-emerald-950">
-            Completed Harvest Receipts ({receipts.length})
-          </h3>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <h3 className="text-sm font-bold text-emerald-950">
+              Completed Harvest Receipts ({receipts.length})
+            </h3>
+            <Link
+              href="/reports"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-emerald-700"
+            >
+              Continue to Step 3: Download Updated Tax Packet
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
           <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {receipts.map((r) => (
               <div
@@ -633,29 +613,29 @@ export function HarvestQueue() {
         </div>
       )}
 
-      {/* Collapsible Illiquid / Rug Skipped Section */}
+      {/* Collapsible Low-Liquidity Tokens Accordion */}
       {skippedPositions.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs">
           <button
             type="button"
             onClick={() => setShowSkipped((s) => !s)}
-            className="flex w-full items-center justify-between px-5 py-4 text-left"
+            className="flex w-full items-center justify-between px-5 py-4 text-left transition-colors hover:bg-slate-50/70"
           >
             <div className="flex items-center gap-2.5">
-              <ShieldAlert className="h-5 w-5 text-amber-500" />
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-500" />
               <div>
-                <div className="text-sm font-bold text-slate-900">
-                  Illiquid &amp; Low-Safety Tokens Safely Skipped ({skippedPositions.length})
+                <div className="text-sm font-semibold text-slate-900">
+                  {skippedPositions.length} unsafe or low-liquidity tokens automatically hidden
                 </div>
                 <div className="text-xs text-slate-500">
-                  Blocked by CoinGecko liquidity (&lt; $10,000) &amp; GT Score (&lt; 40) guard so batched swaps never fail.
+                  Filtered by our CoinGecko liquidity (&lt; $10,000) and safety score guard
                 </div>
               </div>
             </div>
             {showSkipped ? (
-              <ChevronUp className="h-4 w-4 text-slate-500" />
+              <ChevronUp className="h-4 w-4 text-slate-400" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-slate-500" />
+              <ChevronDown className="h-4 w-4 text-slate-400" />
             )}
           </button>
 

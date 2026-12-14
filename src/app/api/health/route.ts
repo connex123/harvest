@@ -6,6 +6,13 @@ import { getJupiterApiKey } from '@/lib/harvest/jupiterV2';
 
 export const dynamic = 'force-dynamic';
 
+export async function HEAD() {
+  return new NextResponse(null, {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export async function GET() {
   return NextResponse.json({
     status: 'ok',

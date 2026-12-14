@@ -6,7 +6,6 @@ import { useWallet } from '@solana/wallet-adapter-react';
 import {
   ArrowRight,
   CalendarClock,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   FileSpreadsheet,
@@ -14,7 +13,6 @@ import {
   PlayCircle,
   Scissors,
   Search,
-  ShieldCheck,
   Sparkles,
   Wallet,
 } from 'lucide-react';
@@ -35,10 +33,10 @@ const CURRENCIES: Array<{ code: SupportedCurrency; label: string }> = [
 ];
 
 const SCAN_STAGES = [
-  'Fetching Solana DEX swaps & transfers via CoinGecko...',
-  'Pricing historical trades with CoinGecko OHLCV candles...',
-  'Running deterministic FIFO / LIFO / HIFO comparison...',
-  'Checking pool liquidity & GeckoTerminal safety scores...',
+  'Reading Solana activity via CoinGecko...',
+  'Checking historical prices at each trade time...',
+  'Comparing tax methods to find your lowest bill...',
+  'Verifying safe tokens you can harvest before Dec 31...',
 ];
 
 export default function LandingPage() {
@@ -109,41 +107,31 @@ export default function LandingPage() {
     : null;
 
   return (
-    <div className="bg-gradient-to-b from-emerald-50/50 via-[#FAFAFA] to-[#FAFAFA]">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-        {/* Year-end tax-loss cutoff banner */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-white/90 px-4 py-3 text-xs text-sky-900 shadow-2xs">
-          <div className="flex items-center gap-2 font-medium">
-            <CalendarClock className="h-4 w-4 shrink-0 text-sky-700" />
-            <span>
-              <strong>2026 Tax-Loss Harvesting Window:</strong> Lock in realized losses on Solana before{' '}
-              <strong>December 31, 2026</strong>
-              {daysUntilCutoff !== null ? ` (${daysUntilCutoff} days left)` : ''}.
-            </span>
-          </div>
-          <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
-            Zero Spreadsheets · Pure Deterministic Math
-          </span>
-        </div>
-
+    <div className="bg-gradient-to-b from-emerald-50/40 via-[#FAFAFA] to-[#FAFAFA]">
+      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-16">
         {/* Hero Grid */}
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Consumer-Simple Solana + EVM Crypto Tax App
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs">
+              <CalendarClock className="h-3.5 w-3.5 text-emerald-600" />
+              <span>
+                2026 Tax Window
+                {daysUntilCutoff !== null
+                  ? ` · ${daysUntilCutoff} days left before Dec 31`
+                  : ' · Lock in savings before Dec 31'}
+              </span>
             </div>
 
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.08]">
-              Pay less crypto tax in 2026—without spreadsheets.
+            <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.08]">
+              Do your 2026 crypto taxes in minutes—and pay less.
             </h1>
 
-            <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600">
-              Harvest reads your Solana (and optional Base or Ethereum) history with exact CoinGecko candle pricing, automatically finds the IRS-approved lot method that lowers your bill, and lets you swap losing bags into USDC before Dec 31 in one click.
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-600">
+              See what you owe, legally lower your bill before Dec 31, and download forms ready for TurboTax or your accountant.
             </p>
 
-            {/* Mandatory Prominent Demo CTA + Wallet Actions */}
-            <div className="mt-7 flex flex-wrap items-center gap-3">
+            {/* Primary Demo CTA + Wallet Actions */}
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 disabled={isLoading}
@@ -173,54 +161,30 @@ export default function LandingPage() {
               )}
             </div>
 
-            {/* Standout Visual Preview Strip */}
-            <div className="mt-7 grid grid-cols-3 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-              <div>
-                <div className="text-[11px] font-medium text-slate-500">Standard FIFO Bill</div>
-                <div className="mt-0.5 tabular-nums text-base font-bold text-slate-500 line-through">
-                  $3,948.75
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] font-medium text-emerald-700">HIFO + Loss Harvest</div>
-                <div className="mt-0.5 tabular-nums text-base font-extrabold text-emerald-600">
-                  $495.00
-                </div>
-              </div>
-              <div className="border-l border-slate-100 pl-3">
-                <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700">
-                  <Sparkles className="h-3 w-3" />
-                  Sample Savings
-                </div>
-                <div className="mt-0.5 tabular-nums text-base font-extrabold text-slate-900">
-                  $3,453.75 (87%)
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Beginner-friendly 3-step flow
+            {/* Single Clean Before -> After Example Pill */}
+            <div className="mt-6 inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs shadow-2xs">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+              <span className="font-medium text-slate-500">Example savings:</span>
+              <span className="tabular-nums text-slate-500">
+                Typical bill <span className="line-through">$3,948.75</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Rug &amp; illiquid pool guard
+              <span className="text-slate-400">→</span>
+              <span className="tabular-nums font-bold text-emerald-700">
+                With Harvest $495.00
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Form 8949 CSV &amp; PDF packet
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                Save 87%
               </span>
             </div>
           </div>
 
-          {/* Right Wallet Scan Card */}
+          {/* Right Wallet Check Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
             <h2 className="text-base font-bold text-slate-900">
-              Scan Any Solana Wallet
+              Check Your Wallet (Read-Only)
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Read-only scan of public onchain activity. Nothing moves without your explicit wallet signature.
+              No signup required. Enter a public Solana address to calculate your 2026 summary.
             </p>
 
             <form onSubmit={(e) => void handleScanWallet(e)} className="mt-5 space-y-4">
@@ -238,7 +202,7 @@ export default function LandingPage() {
                       clearError();
                       setSolanaAddress(SAMPLE_MAINNET_WALLET);
                     }}
-                    className="text-[11px] font-semibold text-sky-700 hover:text-sky-900 hover:underline"
+                    className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline"
                   >
                     Try sample mainnet wallet
                   </button>
@@ -251,8 +215,8 @@ export default function LandingPage() {
                     if (error) clearError();
                     setSolanaAddress(e.target.value);
                   }}
-                  placeholder="Paste any Solana address (or connect Phantom)"
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none"
+                  placeholder="Paste any Solana address"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
                 />
               </div>
 
@@ -268,7 +232,7 @@ export default function LandingPage() {
                     id="landing-currency-select"
                     value={currency}
                     onChange={(e) => updateCurrency(e.target.value as SupportedCurrency)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-900 focus:border-sky-500 focus:bg-white focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
                   >
                     {CURRENCIES.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -282,13 +246,13 @@ export default function LandingPage() {
                   <button
                     type="button"
                     onClick={() => setShowEvm((v) => !v)}
-                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
                   >
-                    + Add EVM Wallet
+                    <span className="truncate">+ Add Base or ETH</span>
                     {showEvm ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
+                      <ChevronUp className="h-3.5 w-3.5 shrink-0" />
                     ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                     )}
                   </button>
                 </div>
@@ -298,7 +262,7 @@ export default function LandingPage() {
                 <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-700">
-                      Optional EVM Consolidation
+                      Include Base or Ethereum wallet
                     </span>
                     <div className="flex gap-1.5">
                       {(['base', 'eth'] as const).map((net) => (
@@ -321,8 +285,8 @@ export default function LandingPage() {
                     type="text"
                     value={evmAddress}
                     onChange={(e) => setEvmAddress(e.target.value)}
-                    placeholder="0x... EVM wallet address"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+                    placeholder="0x... wallet address"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
               )}
@@ -334,14 +298,14 @@ export default function LandingPage() {
               )}
 
               {isLoading && (
-                <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900">
                   <div className="flex items-center gap-2 font-semibold">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-700" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" />
                     {SCAN_STAGES[scanStageIdx]}
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-sky-100">
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-emerald-100">
                     <div
-                      className="h-full rounded-full bg-sky-600 transition-all duration-500"
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                       style={{
                         width: `${((scanStageIdx + 1) / SCAN_STAGES.length) * 100}%`,
                       }}
@@ -358,59 +322,63 @@ export default function LandingPage() {
                 {isLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Analyzing Wallet...
+                    Checking 2026 Taxes...
                   </>
                 ) : (
                   <>
-                    Analyze Wallet &amp; Find Savings
+                    Check My 2026 Taxes
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>
+
+              <p className="text-center text-[11px] text-slate-400">
+                Read-only scan. Nothing moves without your wallet signature.
+              </p>
             </form>
           </div>
         </div>
 
-        {/* 3-Step Clear Beginner Walkthrough */}
-        <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
-              <Search className="h-5 w-5" />
+        {/* 3 Ultra-Clean Calm Step Cards */}
+        <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Search className="h-4 w-4" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-900">
-              1. Scan &amp; Pick Lowest Tax Method
+              1. See your bill in plain English
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Every swap and transfer across Solana (plus Base or Ethereum) is priced at its exact timestamp using CoinGecko OHLCV candles, then checked across FIFO, LIFO, and HIFO.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              We price every trade automatically and pick the tax method that lowers your 2026 bill the most.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <Scissors className="h-5 w-5" />
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+              <Scissors className="h-4 w-4" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-900">
-              2. Harvest Losing Bags Safely
+              2. Lower it safely before Dec 31
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Dead or illiquid rugs are blocked automatically. Select healthy underwater tokens and batch-swap into USDC via Jupiter Swap v2 before Dec 31.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              Swap verified losing tokens into USDC in one step to lock in deductions—bad or illiquid tokens are filtered out.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
-              <FileSpreadsheet className="h-5 w-5" />
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+              <FileSpreadsheet className="h-4 w-4" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-900">
-              3. Download Filing-Ready Packet
+              3. Download &amp; file
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-              Export an IRS Form 8949 CSV and a clean Capital Gains PDF in your home currency—every row cites the exact CoinGecko timestamp.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              Get a Form 8949 spreadsheet and printable PDF summary backed by CoinGecko price timestamps.
             </p>
           </div>
         </div>
 
-        <CoinGeckoAttribution className="mt-10" />
+        <CoinGeckoAttribution className="mt-12" />
       </div>
     </div>
   );

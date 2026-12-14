@@ -2,9 +2,10 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Download,
   FileSpreadsheet,
   FileText,
@@ -34,6 +35,7 @@ function formatQuantity(qty: number): string {
 export default function ReportsPage() {
   const { payload, selectedMethod, setSelectedMethod, currency, harvestedMints } =
     useHarvest();
+  const [showAuditTrail, setShowAuditTrail] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [termFilter, setTermFilter] = useState<'ALL' | 'SHORT_TERM' | 'LONG_TERM'>('ALL');
   const [hideMicroDust, setHideMicroDust] = useState(true);
@@ -133,7 +135,7 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
       <StepWizardHeader
         activeStep={3}
         eventsCount={payload.transactions.length}
@@ -141,41 +143,66 @@ export default function ReportsPage() {
         harvestedCount={harvestedMints.length}
       />
 
-      {/* Header + Export Buttons */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs lg:flex-row lg:items-center">
+      {/* Calm Typographic Finish Header */}
+      <div className="flex flex-col justify-between gap-4 pt-2 sm:flex-row sm:items-end">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Step 3 of 3 · Filing-Ready Audit Trail
-          </div>
-          <h1 className="mt-2 text-2xl font-extrabold text-slate-900">
-            2026 Form 8949 &amp; Capital Gains Reports
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Your 2026 tax packet is ready
           </h1>
-          <p className="mt-1 text-xs text-slate-600">
-            Every realized disposal cites its exact CoinGecko OHLCV candle timestamp and source endpoint in {currency}.
+          <p className="mt-1.5 text-sm text-slate-500">
+            Download your files below to upload into TurboTax, H&amp;R Block, or send to your accountant.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="shrink-0">
+          <label
+            htmlFor="report-method-select"
+            className="block text-[11px] font-semibold text-slate-500"
+          >
+            Accounting Method
+          </label>
           <select
+            id="report-method-select"
             aria-label="Accounting method for export"
             value={selectedMethod}
             onChange={(e) => {
               setSelectedMethod(e.target.value as AccountingMethod);
               setPage(1);
             }}
-            className="rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800"
+            className="mt-1 whitespace-nowrap rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-none"
           >
-            <option value="HIFO">Method: HIFO (Lowest Tax)</option>
-            <option value="LIFO">Method: LIFO</option>
-            <option value="FIFO">Method: FIFO (Standard)</option>
+            <option value="HIFO">HIFO (Lowest Tax)</option>
+            <option value="LIFO">LIFO (Newest First)</option>
+            <option value="FIFO">FIFO (Standard)</option>
           </select>
+        </div>
+      </div>
 
+      {exportError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          {exportError}
+        </div>
+      )}
+
+      {/* Two Calm Download Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-base font-bold text-slate-900">
+              Tax Software Spreadsheet (Form 8949 CSV)
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Ready for TurboTax, H&amp;R Block, TaxAct, or your CPA. Every disposal cites its exact CoinGecko OHLCV timestamp.
+            </p>
+          </div>
           <button
             type="button"
             disabled={downloading !== null}
             onClick={() => void handleDownload('csv')}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
           >
             {downloading === 'csv' ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -184,12 +211,25 @@ export default function ReportsPage() {
             )}
             Download Form 8949 CSV
           </button>
+        </div>
 
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+              <Download className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-base font-bold text-slate-900">
+              Printable Tax Summary (Capital Gains PDF)
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Clean 2026 overview with verified CoinGecko timestamps, short vs. long-term totals, and methodology summary for your records.
+            </p>
+          </div>
           <button
             type="button"
             disabled={downloading !== null}
             onClick={() => void handleDownload('pdf')}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 transition-colors hover:bg-slate-50 disabled:opacity-60"
           >
             {downloading === 'pdf' ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -201,14 +241,8 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {exportError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          {exportError}
-        </div>
-      )}
-
-      {/* Report Totals Summary */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {/* Clean 4-Stat Summary Row */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
           <div className="text-xs text-slate-500">Total Proceeds</div>
           <div className="mt-1 tabular-nums text-lg font-extrabold text-slate-900">
@@ -222,191 +256,218 @@ export default function ReportsPage() {
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <div className="text-xs text-slate-500">Short-Term Net</div>
-          <div className="mt-1 tabular-nums text-lg font-extrabold text-slate-900">
-            {formatCurrencyAmount(summary.shortTermGainFiat, currency)}
+          <div className="text-xs text-slate-500">Net Taxable Gain</div>
+          <div
+            className={`mt-1 tabular-nums text-lg font-extrabold ${
+              summary.netGainLossFiat < 0 ? 'text-sky-700' : 'text-slate-900'
+            }`}
+          >
+            {formatCurrencyAmount(summary.netGainLossFiat, currency)}
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <div className="text-xs text-slate-500">Long-Term Net</div>
-          <div className="mt-1 tabular-nums text-lg font-extrabold text-slate-900">
-            {formatCurrencyAmount(summary.longTermGainFiat, currency)}
+          <div className="text-xs text-slate-500">
+            Est. Tax ({Math.round(payload.taxResult.taxRate * 100)}%)
+          </div>
+          <div className="mt-1 tabular-nums text-lg font-extrabold text-emerald-700">
+            {formatCurrencyAmount(summary.estimatedTaxFiat, currency)}
           </div>
         </div>
       </div>
 
-      {/* Audit Trail Table */}
+      {/* Expandable Line-by-Line Verification Table (Closed by Default) */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-slate-600" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Line-Item Disposal Audit Trail ({filteredDisposals.length})
-            </h2>
+        <button
+          type="button"
+          onClick={() => setShowAuditTrail((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-slate-50/70"
+        >
+          <div className="flex items-center gap-3">
+            <FileText className="h-4 w-4 shrink-0 text-slate-600" />
+            <div>
+              <div className="text-sm font-semibold text-slate-900">
+                Inspect verified line-by-line audit trail ({filteredDisposals.length} trades)
+              </div>
+              <div className="text-xs text-slate-500">
+                Every trade cites its exact CoinGecko historical price timestamp
+              </div>
+            </div>
           </div>
+          {showAuditTrail ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          )}
+        </button>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={hideMicroDust}
-                onChange={(e) => {
-                  setHideMicroDust(e.target.checked);
-                  setPage(1);
-                }}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600"
-              />
-              Hide micro-dust (&lt; $0.10)
-            </label>
+        {showAuditTrail && (
+          <div className="border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 bg-slate-50/50 px-5 py-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={hideMicroDust}
+                  onChange={(e) => {
+                    setHideMicroDust(e.target.checked);
+                    setPage(1);
+                  }}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600"
+                />
+                Hide micro-dust (&lt; $0.10)
+              </label>
 
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Filter token or endpoint..."
-                className="rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-sky-500 focus:bg-white focus:outline-none"
-              />
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Filter token or source..."
+                    className="rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <select
+                  aria-label="Filter holding period"
+                  value={termFilter}
+                  onChange={(e) => {
+                    setTermFilter(
+                      e.target.value as 'ALL' | 'SHORT_TERM' | 'LONG_TERM'
+                    );
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="ALL">All Terms</option>
+                  <option value="SHORT_TERM">Short-Term</option>
+                  <option value="LONG_TERM">Long-Term</option>
+                </select>
+              </div>
             </div>
 
-            <select
-              aria-label="Filter holding period"
-              value={termFilter}
-              onChange={(e) => {
-                setTermFilter(
-                  e.target.value as 'ALL' | 'SHORT_TERM' | 'LONG_TERM'
-                );
-                setPage(1);
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700"
-            >
-              <option value="ALL">All Terms</option>
-              <option value="SHORT_TERM">Short-Term</option>
-              <option value="LONG_TERM">Long-Term</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full table-auto text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                <th className="py-3 pl-3 pr-2">Property</th>
-                <th className="whitespace-nowrap px-2 py-3">Dates</th>
-                <th className="whitespace-nowrap px-2 py-3">Term</th>
-                <th className="whitespace-nowrap px-2 py-3 text-right">Proceeds</th>
-                <th className="whitespace-nowrap px-2 py-3 text-right">Cost Basis</th>
-                <th className="whitespace-nowrap px-2 py-3 text-right">Gain / (Loss)</th>
-                <th className="py-3 pl-2 pr-3">CoinGecko Source</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {paginatedDisposals.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 pl-3 pr-2 font-semibold text-slate-900">
-                    <div className="flex items-center gap-2 whitespace-nowrap">
-                      <TokenAvatar
-                        symbol={d.assetSymbol}
-                        logoUrl={logoBySymbol.get(d.assetSymbol.toUpperCase()) ?? null}
-                        size="sm"
-                      />
-                      <div>
-                        <div>
-                          {formatQuantity(d.quantity)} {d.assetSymbol}
+            <div className="overflow-x-auto">
+              <table className="w-full table-auto text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    <th className="py-3 pl-3 pr-2">Property</th>
+                    <th className="whitespace-nowrap px-2 py-3">Dates</th>
+                    <th className="whitespace-nowrap px-2 py-3">Term</th>
+                    <th className="whitespace-nowrap px-2 py-3 text-right">Proceeds</th>
+                    <th className="whitespace-nowrap px-2 py-3 text-right">Cost Basis</th>
+                    <th className="whitespace-nowrap px-2 py-3 text-right">Gain / (Loss)</th>
+                    <th className="py-3 pl-2 pr-3">CoinGecko Source</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedDisposals.map((d) => (
+                    <tr key={d.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 pl-3 pr-2 font-semibold text-slate-900">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <TokenAvatar
+                            symbol={d.assetSymbol}
+                            logoUrl={logoBySymbol.get(d.assetSymbol.toUpperCase()) ?? null}
+                            size="sm"
+                          />
+                          <div>
+                            <div>
+                              {formatQuantity(d.quantity)} {d.assetSymbol}
+                            </div>
+                            <div className="text-[10px] font-medium uppercase text-slate-400">
+                              {d.chain}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-[10px] font-medium uppercase text-slate-400">
-                          {d.chain}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5 tabular-nums text-[11px] text-slate-600">
+                        <div>{d.acquiredAtUtc.slice(0, 10)}</div>
+                        <div className="text-[10px] text-slate-400">
+                          → {d.disposedAtUtc.slice(0, 10)}
                         </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5 tabular-nums text-[11px] text-slate-600">
-                    <div>{d.acquiredAtUtc.slice(0, 10)}</div>
-                    <div className="text-[10px] text-slate-400">→ {d.disposedAtUtc.slice(0, 10)}</div>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5">
-                    <span
-                      title={
-                        d.holdingPeriod === 'LONG_TERM'
-                          ? 'Long-Term (>365 days)'
-                          : 'Short-Term (≤365 days)'
-                      }
-                      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        d.holdingPeriod === 'LONG_TERM'
-                          ? 'bg-emerald-50 text-emerald-800'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {d.holdingPeriod === 'LONG_TERM' ? 'Long' : 'Short'}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-[11px] text-slate-800">
-                    {formatCurrencyAmount(d.proceedsFiat, currency)}
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-[11px] text-slate-800">
-                    {formatCurrencyAmount(d.costBasisFiat, currency)}
-                  </td>
-                  <td
-                    className={`whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-[11px] font-bold ${
-                      d.gainLossFiat < 0 ? 'text-sky-700' : 'text-emerald-700'
-                    }`}
-                  >
-                    {formatCurrencyAmount(d.gainLossFiat, currency)}
-                  </td>
-                  <td
-                    title={`${d.cgSourceEndpoint} @ ${d.cgCandleTimestamp}`}
-                    className="max-w-[140px] py-2.5 pl-2 pr-3 font-mono text-[10px] text-slate-500"
-                  >
-                    <div className="truncate">{d.cgSourceEndpoint}</div>
-                    <div className="truncate text-sky-700">
-                      {d.cgCandleTimestamp.slice(0, 16).replace('T', ' ')}Z
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5">
+                        <span
+                          title={
+                            d.holdingPeriod === 'LONG_TERM'
+                              ? 'Long-Term (>365 days)'
+                              : 'Short-Term (≤365 days)'
+                          }
+                          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            d.holdingPeriod === 'LONG_TERM'
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {d.holdingPeriod === 'LONG_TERM' ? 'Long' : 'Short'}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-[11px] text-slate-800">
+                        {formatCurrencyAmount(d.proceedsFiat, currency)}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-[11px] text-slate-800">
+                        {formatCurrencyAmount(d.costBasisFiat, currency)}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-2 py-2.5 text-right tabular-nums text-[11px] font-bold ${
+                          d.gainLossFiat < 0 ? 'text-sky-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        {formatCurrencyAmount(d.gainLossFiat, currency)}
+                      </td>
+                      <td
+                        title={`${d.cgSourceEndpoint} @ ${d.cgCandleTimestamp}`}
+                        className="max-w-[140px] py-2.5 pl-2 pr-3 font-mono text-[10px] text-slate-500"
+                      >
+                        <div className="truncate">{d.cgSourceEndpoint}</div>
+                        <div className="truncate text-sky-700">
+                          {d.cgCandleTimestamp.slice(0, 16).replace('T', ' ')}Z
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
 
-              {paginatedDisposals.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                    No matching disposals found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination Controls */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-xs text-slate-600">
-            <span className="tabular-nums">
-              Page <strong>{safePage}</strong> of <strong>{totalPages}</strong> (
-              {filteredDisposals.length} rows)
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                Prev
-              </button>
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-              >
-                Next
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+                  {paginatedDisposals.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                        No matching disposals found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 px-5 py-3 text-xs text-slate-600">
+                <span className="tabular-nums">
+                  Page <strong>{safePage}</strong> of <strong>{totalPages}</strong> (
+                  {filteredDisposals.length} rows)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

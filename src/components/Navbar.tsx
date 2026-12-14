@@ -22,23 +22,23 @@ export function Navbar() {
   const { payload, currency, updateCurrency, setInspectorOpen, isLoading } = useHarvest();
 
   const navItems = [
-    { href: '/dashboard', label: 'Overview' },
-    { href: '/harvest', label: 'Harvest Losses' },
-    { href: '/reports', label: 'Tax Reports' },
+    { href: '/dashboard', label: '1. Your Bill' },
+    { href: '/harvest', label: '2. Save More' },
+    { href: '/reports', label: '3. Download' },
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-4 lg:gap-6">
-          <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-slate-900">
+    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-5 lg:gap-7">
+          <Link
+            href="/"
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap text-slate-900"
+          >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs">
               <Leaf className="h-4 w-4" />
             </span>
             <span className="text-base font-bold tracking-tight">Harvest</span>
-            <span className="hidden rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-slate-600 xl:inline-block">
-              2026 Tax
-            </span>
           </Link>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
@@ -50,32 +50,24 @@ export function Navbar() {
                   href={item.href}
                   className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                     active
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-emerald-50 font-semibold text-emerald-900 ring-1 ring-emerald-200'
+                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
                   }`}
                 >
                   {item.label}
                 </Link>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setInspectorOpen(true)}
-              className="ml-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
-            >
-              <Activity className="h-3.5 w-3.5 text-emerald-600" />
-              API Inspector
-            </button>
           </nav>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
           {payload && (
             <span
-              className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium xl:inline-flex ${
+              className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium lg:inline-flex ${
                 payload.mode === 'demo'
-                  ? 'border-amber-200 bg-amber-50 text-amber-800'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  ? 'border-amber-200/80 bg-amber-50/80 text-amber-800'
+                  : 'border-emerald-200/80 bg-emerald-50/80 text-emerald-800'
               }`}
             >
               <span
@@ -83,9 +75,7 @@ export function Navbar() {
                   payload.mode === 'demo' ? 'bg-amber-500' : 'bg-emerald-500'
                 }`}
               />
-              {payload.mode === 'demo'
-                ? 'Demo Mode'
-                : shortenAddress(payload.solanaAddress)}
+              {payload.mode === 'demo' ? 'Demo' : shortenAddress(payload.solanaAddress)}
             </span>
           )}
 
@@ -99,7 +89,7 @@ export function Navbar() {
             onChange={(e) => {
               updateCurrency(e.target.value as SupportedCurrency);
             }}
-            className="shrink-0 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 shadow-2xs focus:border-sky-500 focus:outline-none"
+            className="shrink-0 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none"
           >
             {CURRENCIES.map((c) => (
               <option key={c} value={c}>
@@ -107,6 +97,17 @@ export function Navbar() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            aria-label="API Inspector"
+            title="Open CoinGecko API & WebSocket Inspector"
+            onClick={() => setInspectorOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50/70 hover:text-emerald-900"
+          >
+            <Activity className="h-3.5 w-3.5 text-emerald-600" />
+            <span>API</span>
+          </button>
 
           <div className="hidden shrink-0 sm:block">
             <ClientWalletButton className="whitespace-nowrap">
@@ -126,7 +127,9 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
-                  active ? 'bg-slate-900 text-white' : 'text-slate-600'
+                  active
+                    ? 'bg-emerald-50 font-semibold text-emerald-900 ring-1 ring-emerald-200'
+                    : 'text-slate-600'
                 }`}
               >
                 {item.label}
@@ -134,14 +137,6 @@ export function Navbar() {
             );
           })}
         </div>
-        <button
-          type="button"
-          onClick={() => setInspectorOpen(true)}
-          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-        >
-          <Activity className="h-3 w-3 text-emerald-600" />
-          API
-        </button>
       </div>
     </header>
   );
