@@ -9,7 +9,7 @@
 ## Demo & Submission Links
 
 - **Live App (Render):** https://harvest-solana-tax.onrender.com/
-- **Demo Video (<= 3 min):** https://youtu.be/PB2fBFuC1O0
+- **Demo Video (<= 3 min):** https://youtu.be/uOnbg9AjWmE
 - **Solana Actions Blink Endpoint:** https://harvest-solana-tax.onrender.com/api/actions/tax-preview (routed via https://harvest-solana-tax.onrender.com/actions.json)
 
 ### Screenshots
