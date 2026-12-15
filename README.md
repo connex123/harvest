@@ -14,6 +14,8 @@
 
 ### Screenshots
 
+_Screens below use the Interactive Demo (a sample portfolio priced with live CoinGecko data)._
+
 #### 1. Landing & Interactive Demo CTA
 ![Harvest Landing & Interactive Demo](docs/screenshots/01-landing.png)
 
