@@ -1,6 +1,8 @@
 # Harvest — Crypto Tax Filing & Year-End Solana Tax-Loss Harvesting
 
-**Harvest** is a consumer fintech web application built for the **CoinGecko × Superteam "Long Tail: Consumer Apps"** hackathon. It turns messy multi-chain DEX swaps and wallet transfers into a TurboTax-grade **2026 Capital Gains Summary**, identifies **1-click batched tax-loss harvests** on Solana before December 31, and generates **IRS Form 8949 CSV** and **Capital Gains PDF** packets where every line item cites its exact CoinGecko OHLCV timestamp.
+**Harvest** is a consumer fintech web application built for the **CoinGecko × Superteam "Long Tail: Consumer Apps"** hackathon. It turns multi-chain DEX swaps and wallet transfers into a plain-English **2026 Capital Gains Summary**, finds **batched tax-loss harvests** on Solana before December 31, and generates a **Form 8949-style CSV** (USD) and a **Capital Gains PDF** where every line cites the CoinGecko price source it was valued with.
+
+> **Built during the hackathon.** Harvest is a new project written from scratch for this track; all code was written between 13 and 15 December 2026 (see the commit history). It is not an extension of an earlier project.
 
 ---
 
@@ -48,7 +50,22 @@ All CoinGecko calls run **strictly server-side** inside Next.js App Router Route
 - **Solana Wallet Integration:** Supports Phantom & Solflare via `@solana/wallet-adapter-react` as well as read-only scanning of any pasted Solana public address.
 - **Native + Long-Tail SPL Support:** Normalizes native SOL (`11111111111111111111111111111111`) alongside SPL memecoins, DeFi tokens, and Solana tokenized equities (`NVDAx`), while automatically protecting a `0.05 SOL` gas reserve.
 - **1-Click Batched Tax-Loss Harvesting:** Builds ready-to-sign swaps via **Jupiter Swap API v2** (`/swap/v2/order` & `/swap/v2/execute`) into `USDC` (or `USDT`, `jitoSOL`, `mSOL`) so users can lock in realized losses in a single signing flow.
-- **"Before You Sell" Solana Blink:** `public/actions.json` + `/api/actions/tax-preview` exposes a Solana Actions v2.2 Blink previewing realized tax gain/loss before selling, with a 1-click **"Harvest Loss to USDC"** action.
+- **"Before You Sell" Solana Blink:** `public/actions.json` + `/api/actions/tax-preview` exposes a Solana Actions v2.2 Blink that shows the live CoinGecko price, top-pool liquidity and GT score for a token, with a **"Sell to USDC"** action. The gain/loss estimate uses the user's real cost basis: either passed in from their Harvest dashboard, or looked up from the signing wallet's CoinGecko PnL when they continue. With no cost basis, the Blink shows no gain/loss figure rather than guessing.
+
+---
+
+## Accuracy & Limitations
+
+Harvest never shows made-up numbers as if they were real:
+
+- **Demo mode is sample data.** "Try Live Interactive Demo" loads a made-up 2026 portfolio priced with live CoinGecko data. It is labelled as a sample in the app, and every CSV/PDF downloaded from it is marked `SAMPLE`.
+- **Tax year.** Only sales dated in 2026 (UTC) are reported. Earlier sales are still used to track which lots are left.
+- **Transfers.** Tokens sent out of the wallet are treated as moves to your own wallets (not sales). Tokens received by transfer use their market value on arrival as the cost basis and are flagged for review, because a self-transfer should keep its original basis.
+- **Missing history.** If no earlier purchase is found, a $0 cost basis is assumed and the row is flagged. The app warns when a wallet has more history than it loaded.
+- **Unpriced sales** (no CoinGecko price) are left out of the totals and flagged, never valued at $0.
+- **Lot methods.** HIFO/LIFO apply only to sales where you identified those lots by the time of the sale (for example via a standing order); otherwise FIFO is the default.
+- **Currencies.** Non-USD views convert at today's CoinGecko rate, not each trade date's rate. Form 8949 exports are always in USD.
+- Estimates only, not tax advice.
 
 ---
 

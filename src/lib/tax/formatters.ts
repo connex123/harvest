@@ -1,20 +1,22 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { formatCurrencyAmount, round2 } from '@/lib/tax/lotEngine';
 import {
   AccountingMethod,
   DisposalEvent,
-  SupportedCurrency,
   TaxCalculationResult,
 } from '@/lib/tax/types';
 
+// Form 8949 is a U.S. form: amounts are always exported in USD, whatever the display currency.
 export const FORM_8949_HEADERS = [
-  'Description of Property',
-  'Date Acquired',
-  'Date Sold',
-  'Proceeds',
-  'Cost or Other Basis',
-  'Gain or (Loss)',
+  'Part',
+  '(a) Description of Property',
+  '(b) Date Acquired',
+  '(c) Date Sold or Disposed Of',
+  '(d) Proceeds (USD)',
+  '(e) Cost or Other Basis (USD)',
+  '(h) Gain or (Loss) (USD)',
   'Term',
+  'Notes',
   'CoinGecko Pricing Reference',
 ] as const;
 
@@ -26,6 +28,16 @@ export function escapeCsvCell(value: string | number): string {
   return str;
 }
 
+/** MM/DD/YYYY, as used on IRS Form 8949. */
+export function formatIrsDate(iso: string): string {
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  const d = new Date(parsed);
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${mm}/${dd}/${d.getUTCFullYear()}`;
+}
+
 export function formatIsoDateOnly(iso: string): string {
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return iso.slice(0, 10);
@@ -34,28 +46,46 @@ export function formatIsoDateOnly(iso: string): string {
 
 export function generateForm8949Csv(
   disposals: DisposalEvent[],
-  currency: SupportedCurrency = 'USD'
+  options: { sample?: boolean } = {}
 ): string {
   const rows: string[] = [FORM_8949_HEADERS.map(escapeCsvCell).join(',')];
 
-  for (const d of disposals) {
+  // Part I (short-term) rows first, then Part II (long-term), each in date order.
+  const ordered = disposals.slice().sort((a, b) => {
+    const pa = a.holdingPeriod === 'LONG_TERM' ? 1 : 0;
+    const pb = b.holdingPeriod === 'LONG_TERM' ? 1 : 0;
+    if (pa !== pb) return pa - pb;
+    return Date.parse(a.disposedAtUtc) - Date.parse(b.disposedAtUtc);
+  });
+
+  for (const d of ordered) {
     const qtyLabel =
       d.quantity >= 1
         ? d.quantity.toLocaleString('en-US', { maximumFractionDigits: 6 })
         : d.quantity.toPrecision(6);
-    const desc = `${qtyLabel} ${d.assetSymbol} (${d.chain.toUpperCase()})`;
-    const dateAcquired = formatIsoDateOnly(d.acquiredAtUtc);
-    const dateSold = formatIsoDateOnly(d.disposedAtUtc);
-    const proceeds = round2(d.proceedsFiat).toFixed(2);
-    const costBasis = round2(d.costBasisFiat).toFixed(2);
-    const gainLoss = round2(d.gainLossFiat).toFixed(2);
-    const term = d.holdingPeriod === 'LONG_TERM' ? 'Long-Term' : 'Short-Term';
-    const cgRef = `${d.cgSourceEndpoint} @ ${d.cgCandleTimestamp} [${currency}]${
-      d.missingBasisWarning ? ' (missing prior basis note)' : ''
-    }`;
+    const desc = `${options.sample ? '[SAMPLE DATA] ' : ''}${qtyLabel} ${d.assetSymbol} (${d.chain.toUpperCase()})`;
+    const proceeds = round2(d.proceedsUsd);
+    const costBasis = round2(d.costBasisUsd);
+    // Column (h) must equal (d) - (e) as printed
+    const gainLoss = round2(proceeds - costBasis);
+    const isLong = d.holdingPeriod === 'LONG_TERM';
+    const notes = d.missingBasisWarning
+      ? 'Cost basis needs review (no matching purchase found, or tokens arrived by transfer)'
+      : '';
 
     rows.push(
-      [desc, dateAcquired, dateSold, proceeds, costBasis, gainLoss, term, cgRef]
+      [
+        isLong ? 'II (Long-Term)' : 'I (Short-Term)',
+        desc,
+        d.missingBasisWarning && d.acquiredAtUtc === d.disposedAtUtc ? 'VARIOUS' : formatIrsDate(d.acquiredAtUtc),
+        formatIrsDate(d.disposedAtUtc),
+        proceeds.toFixed(2),
+        costBasis.toFixed(2),
+        gainLoss.toFixed(2),
+        isLong ? 'Long-Term' : 'Short-Term',
+        notes,
+        `${d.cgSourceEndpoint} @ ${d.cgCandleTimestamp}`,
+      ]
         .map(escapeCsvCell)
         .join(',')
     );
@@ -64,11 +94,35 @@ export function generateForm8949Csv(
   return rows.join('\r\n');
 }
 
+/** Replace characters the standard PDF fonts (WinAnsi) can't encode, e.g. CJK or emoji symbols. */
+export function makePdfSafe(font: PDFFont): (text: string) => string {
+  const cache = new Map<string, boolean>();
+  return (text: string) => {
+    let out = '';
+    for (const ch of String(text ?? '')) {
+      let ok = cache.get(ch);
+      if (ok === undefined) {
+        try {
+          font.encodeText(ch);
+          ok = true;
+        } catch {
+          ok = false;
+        }
+        cache.set(ch, ok);
+      }
+      out += ok ? ch : '?';
+    }
+    return out;
+  };
+}
+
 export interface CapitalGainsPdfMeta {
   solanaAddress: string;
   evmAddress?: string | null;
   evmNetwork?: string | null;
   generatedAtUtc?: string;
+  /** True for the interactive demo: watermark every page. */
+  sample?: boolean;
 }
 
 export async function generateCapitalGainsPdf(
@@ -86,6 +140,7 @@ export async function generateCapitalGainsPdf(
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const safe = makePdfSafe(fontBold);
 
   const pageWidth = 612;
   const pageHeight = 792;
@@ -128,7 +183,7 @@ export async function generateCapitalGainsPdf(
   const walletLine = meta.evmAddress
     ? `Solana: ${meta.solanaAddress}   |   EVM (${(meta.evmNetwork ?? 'base').toUpperCase()}): ${meta.evmAddress}`
     : `Solana Wallet: ${meta.solanaAddress}`;
-  page.drawText(walletLine.slice(0, 105), {
+  page.drawText(safe(walletLine).slice(0, 105), {
     x: margin,
     y,
     size: 8.5,
@@ -164,7 +219,7 @@ export async function generateCapitalGainsPdf(
     const kx = margin + 14 + col * 175;
     const ky = y - 20 - row * 38;
     page.drawText(label, { x: kx, y: ky, size: 8, font: fontRegular, color: muted });
-    page.drawText(val, {
+    page.drawText(safe(val), {
       x: kx,
       y: ky - 14,
       size: 11,
@@ -175,14 +230,25 @@ export async function generateCapitalGainsPdf(
   y -= boxHeight + 16;
 
   // Method Comparison Callout
-  page.drawText(`Method Optimization: ${result.savingsExplanation}`.slice(0, 102), {
-    x: margin,
-    y,
-    size: 9,
-    font: fontBold,
-    color: green,
-  });
-  y -= 20;
+  // Wrap the method explanation instead of cutting it off mid-sentence
+  const methodWords = safe(`Method Optimization: ${result.savingsExplanation}`).split(' ');
+  const methodLines: string[] = [];
+  let currentLine = '';
+  for (const word of methodWords) {
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
+    if (fontBold.widthOfTextAtSize(candidate, 9) > contentWidth && currentLine) {
+      methodLines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = candidate;
+    }
+  }
+  if (currentLine) methodLines.push(currentLine);
+  for (const line of methodLines.slice(0, 3)) {
+    page.drawText(line, { x: margin, y, size: 9, font: fontBold, color: green });
+    y -= 12;
+  }
+  y -= 8;
 
   // Disposal Schedule Header
   const drawTableHeader = () => {
@@ -213,7 +279,8 @@ export async function generateCapitalGainsPdf(
 
   drawTableHeader();
 
-  const maxRows = Math.min(summary.disposals.length, 160);
+  const MAX_PDF_ROWS = 1000;
+  const maxRows = Math.min(summary.disposals.length, MAX_PDF_ROWS);
   for (let i = 0; i < maxRows; i += 1) {
     if (y < margin + 64) {
       page = pdfDoc.addPage([pageWidth, pageHeight]);
@@ -231,12 +298,12 @@ export async function generateCapitalGainsPdf(
 
     const d = summary.disposals[i];
     const rowCols = [
-      [`${d.assetSymbol} (${d.chain.slice(0, 3).toUpperCase()})`, margin + 6],
+      [`${d.missingBasisWarning ? '* ' : ''}${d.assetSymbol.slice(0, 12)} (${d.chain.slice(0, 3).toUpperCase()})`, margin + 6],
       [formatIsoDateOnly(d.acquiredAtUtc), margin + 96],
       [formatIsoDateOnly(d.disposedAtUtc), margin + 158],
       [round2(d.proceedsFiat).toFixed(2), margin + 220],
       [round2(d.costBasisFiat).toFixed(2), margin + 286],
-      [round2(d.gainLossFiat).toFixed(2), margin + 356],
+      [(round2(d.proceedsFiat) - round2(d.costBasisFiat)).toFixed(2), margin + 356],
       [
         `${d.holdingPeriod === 'LONG_TERM' ? 'LT' : 'ST'} · ${d.cgCandleTimestamp.slice(0, 16)}Z`,
         margin + 422,
@@ -244,7 +311,7 @@ export async function generateCapitalGainsPdf(
     ] as const;
 
     for (const [text, x] of rowCols) {
-      page.drawText(text, { x, y: y - 9, size: 7.2, font: fontRegular, color: dark });
+      page.drawText(safe(text), { x, y: y - 9, size: 7.2, font: fontRegular, color: dark });
     }
     page.drawLine({
       start: { x: margin, y: y - 13 },
@@ -253,6 +320,26 @@ export async function generateCapitalGainsPdf(
       color: border,
     });
     y -= 15;
+  }
+
+  if (summary.disposals.length > maxRows) {
+    page.drawText(
+      `${summary.disposals.length - maxRows} more disposal rows are not shown here; totals above include them. See the Form 8949 CSV for every row.`,
+      { x: margin + 6, y: y - 12, size: 8, font: fontBold, color: muted }
+    );
+    y -= 24;
+  }
+
+  if (summary.disposals.some((d) => d.missingBasisWarning)) {
+    if (y < margin + 64) {
+      page = pdfDoc.addPage([pageWidth, pageHeight]);
+      y = pageHeight - margin;
+    }
+    page.drawText(
+      '* Cost basis needs review: no matching purchase was found in the synced history ($0 assumed), or the tokens arrived by transfer.',
+      { x: margin + 6, y: y - 12, size: 7.2, font: fontRegular, color: muted }
+    );
+    y -= 20;
   }
 
   if (summary.disposals.length === 0) {
@@ -282,6 +369,20 @@ export async function generateCapitalGainsPdf(
     'Harvest-computed accounting estimates using deterministic FIFO/LIFO/HIFO lots. Informational only — not licensed CPA advice.',
     { x: margin, y: footerY - 4, size: 7.2, font: fontRegular, color: muted }
   );
+
+  if (meta.sample) {
+    for (const p of pdfDoc.getPages()) {
+      p.drawText('SAMPLE DATA - NOT A REAL WALLET', {
+        x: 80,
+        y: 200,
+        size: 26,
+        font: fontBold,
+        color: rgb(0.9, 0.3, 0.3),
+        opacity: 0.18,
+        rotate: degrees(35),
+      });
+    }
+  }
 
   return pdfDoc.save();
 }

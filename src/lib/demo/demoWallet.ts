@@ -508,6 +508,13 @@ export async function buildInteractiveDemoPayload(options: {
     }
   }
 
+  // Sample trades were never priced from these endpoints: label their citations as sample data.
+  for (const tx of transactions) {
+    if (!tx.cgSourceEndpoint.startsWith('[sample]')) {
+      tx.cgSourceEndpoint = `[sample] ${tx.cgSourceEndpoint}`;
+    }
+  }
+
   const currentPricesUsd: Record<string, number> = {};
   for (const [mint, info] of Object.entries(livePricesByMint)) {
     currentPricesUsd[`solana:${mint}`] = info.priceUsd;

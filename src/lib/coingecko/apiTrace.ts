@@ -19,7 +19,10 @@ export function recordApiTrace(entry: Omit<ApiTraceEntry, 'id' | 'timestampUtc'>
   g.__harvestTraceSeq = seq;
 
   // Strip any accidental query params containing sensitive keys
-  const sanitizedEndpoint = entry.endpoint.replace(/(x_cg_pro_api_key|api_key)=[^&]+/gi, '$1=[REDACTED]');
+  // The trace feed is public, so never expose which wallets other visitors scanned.
+  const sanitizedEndpoint = entry.endpoint
+    .replace(/(x_cg_pro_api_key|api_key)=[^&]+/gi, '$1=[REDACTED]')
+    .replace(/\/wallets\/[^/?]+/g, '/wallets/{wallet}');
 
   const item: ApiTraceEntry = {
     id: `trace_${seq}_${Date.now()}`,

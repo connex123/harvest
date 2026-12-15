@@ -121,6 +121,14 @@ export interface MethodTaxSummary {
   unrealizedLossFiat: number;
   disposalsCount: number;
   filteredDustDisposalsCount: number;
+  /** Calendar year (UTC) whose disposals are reported. */
+  taxYear: number;
+  /** Sales outside the tax year: used to consume lots, not reported. */
+  otherYearDisposalsCount: number;
+  /** Tax-year sales with no price available: excluded from totals, need manual review. */
+  unpricedDisposalsCount: number;
+  /** Transfers out of the wallet, treated as non-taxable moves. */
+  transfersOutCount: number;
   missingBasisCount: number;
   ordinaryIncomeOffsetFiat: number;
   lossCarryforwardFiat: number;

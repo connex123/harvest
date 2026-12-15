@@ -29,18 +29,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const results = [];
-    for (const item of parsed.data.signedTransactions) {
-      const res = await executeJupiterOrder({
-        signedTransaction: item.signedTransaction,
-        requestId: item.requestId,
-      });
-      results.push({
-        mint: item.mint,
-        symbol: item.symbol ?? 'TOKEN',
-        ...res,
-      });
-    }
+    // Submit all signed swaps at once (their blockhashes expire quickly) and never let one
+    // failure hide the results of swaps that already landed on-chain.
+    const results = await Promise.all(
+      parsed.data.signedTransactions.map(async (item) => {
+        try {
+          const res = await executeJupiterOrder({
+            signedTransaction: item.signedTransaction,
+            requestId: item.requestId,
+          });
+          return { mint: item.mint, symbol: item.symbol ?? 'TOKEN', ...res };
+        } catch (err) {
+          return {
+            mint: item.mint,
+            symbol: item.symbol ?? 'TOKEN',
+            status: 'Failed' as const,
+            signature: null,
+            explorerUrl: null,
+            error: err instanceof Error ? err.message : 'Swap submission failed',
+          };
+        }
+      })
+    );
 
     const succeeded = results.filter((r) => r.status === 'Success').length;
     return NextResponse.json({

@@ -112,6 +112,8 @@ export function getCached<T>(key: string): T | null {
   return null;
 }
 
+const MAX_MEMORY_ENTRIES = 2000;
+
 export function setCached<T>(key: string, value: T, ttlSeconds: number): void {
   const nowSec = Math.floor(Date.now() / 1000);
   const expiresAt = nowSec + Math.max(1, Math.floor(ttlSeconds));
@@ -119,13 +121,29 @@ export function setCached<T>(key: string, value: T, ttlSeconds: number): void {
   const stats = g.__harvestCacheStats!;
   stats.writes += 1;
 
-  g.__harvestMemoryCache!.set(key, {
-    valueJson,
-    expiresAt,
-    createdAt: nowSec,
-  });
-
   const db = getSqliteDb();
+
+  // The in-memory map is only a fallback when SQLite is unavailable; keep it bounded.
+  if (!db) {
+    const mem = g.__harvestMemoryCache!;
+    mem.delete(key);
+    mem.set(key, { valueJson, expiresAt, createdAt: nowSec });
+    while (mem.size > MAX_MEMORY_ENTRIES) {
+      const oldest = mem.keys().next().value;
+      if (oldest === undefined) break;
+      mem.delete(oldest);
+    }
+  }
+
+  // Periodically drop expired rows so the cache file doesn't grow without bound.
+  if (db && stats.writes % 200 === 0) {
+    try {
+      db.prepare('DELETE FROM cache_entries WHERE expires_at <= ?').run(nowSec);
+    } catch {
+      // Non-fatal
+    }
+  }
+
   if (db) {
     try {
       db.prepare(
@@ -137,7 +155,7 @@ export function setCached<T>(key: string, value: T, ttlSeconds: number): void {
            created_at = excluded.created_at`
       ).run(key, valueJson, expiresAt, nowSec);
     } catch {
-      // Non-fatal: memory cache already populated
+      // Non-fatal: the value is simply not cached
     }
   }
 }

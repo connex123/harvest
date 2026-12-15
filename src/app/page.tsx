@@ -164,9 +164,9 @@ export default function LandingPage() {
             {/* Single Clean Before -> After Example Pill */}
             <div className="mt-6 inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs shadow-2xs">
               <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="font-medium text-slate-500">Example savings:</span>
+              <span className="font-medium text-slate-500">Sample demo portfolio:</span>
               <span className="tabular-nums text-slate-500">
-                Typical bill <span className="line-through">$3,948.75</span>
+                FIFO bill <span className="line-through">$3,948.75</span>
               </span>
               <span className="text-slate-400">→</span>
               <span className="tabular-nums font-bold text-emerald-700">
@@ -349,7 +349,7 @@ export default function LandingPage() {
               1. See your bill in plain English
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              We price every trade automatically and pick the tax method that lowers your 2026 bill the most.
+              We price every trade with CoinGecko data and compare FIFO, LIFO and HIFO so you can see which lowers your 2026 bill.
             </p>
           </div>
 

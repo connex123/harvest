@@ -15,6 +15,8 @@ import {
 } from '@/lib/tax/types';
 
 export const SECONDS_PER_DAY = 86400;
+/** The tax year Harvest reports on. Disposals outside it still consume lots but are not reported. */
+export const DEFAULT_TAX_YEAR = 2026;
 export const LONG_TERM_THRESHOLD_SEC = 365 * SECONDS_PER_DAY;
 
 const USD_STABLECOIN_MINTS = new Set<string>([
@@ -232,6 +234,7 @@ export interface TaxEngineOptions {
   fxRates?: FxRates;
   taxRate?: number;
   currentPricesUsd?: Record<string, number>;
+  taxYear?: number;
 }
 
 export function calculateTaxForMethod(
@@ -246,11 +249,16 @@ export function calculateTaxForMethod(
   );
   const taxRate = Math.max(0, Math.min(0.6, safeNum(options.taxRate, 0.25)));
   const currentPricesUsd = options.currentPricesUsd ?? {};
+  const taxYear = options.taxYear ?? DEFAULT_TAX_YEAR;
+  const isInTaxYear = (epochSec: number) => new Date(epochSec * 1000).getUTCFullYear() === taxYear;
 
   const sorted = sortTransactionsChronologically(transactions);
   const lotsByAsset = new Map<string, TaxLot[]>();
   const disposals: DisposalEvent[] = [];
   let filteredDustDisposalsCount = 0;
+  let otherYearDisposalsCount = 0;
+  let unpricedDisposalsCount = 0;
+  let transfersOutCount = 0;
 
   for (const tx of sorted) {
     if (tx.isDustOrSpam) continue;
@@ -263,16 +271,24 @@ export function calculateTaxForMethod(
     }
     const assetLots = lotsByAsset.get(assetKey)!;
 
-    const unitPriceUsd =
+    const knownUnitPriceUsd: number | null =
       tx.unitPriceUsd !== null && Number.isFinite(tx.unitPriceUsd) && tx.unitPriceUsd >= 0
         ? tx.unitPriceUsd
         : tx.totalUsd !== null && Number.isFinite(tx.totalUsd) && qty > 0
           ? tx.totalUsd / qty
           : isStablecoinMint(tx.mint)
             ? 1
-            : 0;
+            : null;
+    const unitPriceUsd = knownUnitPriceUsd ?? 0;
 
     if (tx.type === 'BUY' || tx.type === 'TRANSFER_IN') {
+      // Tokens received by transfer keep whatever basis they had before (self-transfer) or
+      // their market value on arrival (airdrop / payment). We can't tell which, so the lot is
+      // flagged for review unless it's a USD stablecoin.
+      const basisNeedsReview =
+        knownUnitPriceUsd === null ||
+        Boolean(tx.unpriced) ||
+        (tx.type === 'TRANSFER_IN' && !isStablecoinMint(tx.mint));
       assetLots.push({
         id: `lot_${tx.id}`,
         chain: tx.chain,
@@ -286,12 +302,35 @@ export function calculateTaxForMethod(
         unitCostFiat: unitPriceUsd * fxRate,
         cgSourceEndpoint: tx.cgSourceEndpoint,
         cgCandleTimestamp: tx.cgCandleTimestamp,
-        missingBasis: Boolean(tx.unpriced),
+        missingBasis: basisNeedsReview,
       });
       continue;
     }
 
-    // Disposal: SELL or TRANSFER_OUT
+    // TRANSFER_OUT is not a sale: the units (and their basis) leave this wallet without a
+    // taxable event. Remove them from the lot queue but don't record a disposal.
+    if (tx.type === 'TRANSFER_OUT') {
+      transfersOutCount += 1;
+      let remainingToMove = qty;
+      while (remainingToMove > 1e-12) {
+        const lotIdx = selectLotIndex(assetLots, method);
+        if (lotIdx === -1) break;
+        const moved = Math.min(remainingToMove, assetLots[lotIdx].remainingQty);
+        assetLots[lotIdx].remainingQty -= moved;
+        remainingToMove -= moved;
+      }
+      continue;
+    }
+
+    const reportable = isInTaxYear(tx.epochSec);
+    // A sale we couldn't price can't be reported honestly: proceeds of $0 would invent a loss.
+    // Consume the lots so later sales stay correct, but leave it out of the totals and flag it.
+    const unpricedSale = knownUnitPriceUsd === null;
+    if (reportable && unpricedSale) unpricedDisposalsCount += 1;
+    if (!reportable) otherYearDisposalsCount += 1;
+    const recordDisposal = reportable && !unpricedSale;
+
+    // Disposal: SELL
     let remainingToDispose = qty;
     let sliceIndex = 0;
 
@@ -304,6 +343,11 @@ export function calculateTaxForMethod(
         const costUsd = remainingToDispose * fallbackUnitCost;
         const proceedsUsd = remainingToDispose * unitPriceUsd;
         const gainUsd = proceedsUsd - costUsd;
+
+        if (!recordDisposal) {
+          remainingToDispose = 0;
+          break;
+        }
 
         if (proceedsUsd < 0.05 && costUsd < 0.05 && Math.abs(gainUsd) < 0.05) {
           filteredDustDisposalsCount += 1;
@@ -348,6 +392,11 @@ export function calculateTaxForMethod(
       const costUsd = consumedQty * lot.unitCostUsd;
       const proceedsUsd = consumedQty * unitPriceUsd;
       const gainUsd = proceedsUsd - costUsd;
+
+      if (!recordDisposal) {
+        sliceIndex += 1;
+        continue;
+      }
 
       if (proceedsUsd < 0.05 && costUsd < 0.05 && Math.abs(gainUsd) < 0.05) {
         filteredDustDisposalsCount += 1;
@@ -447,6 +496,10 @@ export function calculateTaxForMethod(
     unrealizedLossFiat: round2(unrealizedLossUsd * fxRate),
     disposalsCount: disposals.length,
     filteredDustDisposalsCount,
+    taxYear,
+    otherYearDisposalsCount,
+    unpricedDisposalsCount,
+    transfersOutCount,
     missingBasisCount,
     ordinaryIncomeOffsetFiat,
     lossCarryforwardFiat,

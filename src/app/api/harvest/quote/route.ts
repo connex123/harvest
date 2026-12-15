@@ -38,16 +38,17 @@ export async function POST(request: NextRequest) {
     const targetAsset =
       HARVEST_TARGET_ASSETS.find((a) => a.mint === outputMint) ?? HARVEST_TARGET_ASSETS[0];
 
-    let outputPriceUsd = 1;
-    if (targetAsset.mint !== SOLANA_USDC_MINT && hasCoinGeckoApiKey()) {
+    // USD stablecoins are $1; for staked-SOL targets use the live CoinGecko price.
+    // If it can't be fetched, quotes still come from Jupiter but no USD fallback estimate is invented.
+    let outputPriceUsd: number | undefined = targetAsset.mint === SOLANA_USDC_MINT || targetAsset.symbol === 'USDT' ? 1 : undefined;
+    if (outputPriceUsd === undefined && hasCoinGeckoApiKey()) {
       try {
         const prices = await getSimpleTokenPrices('solana', [targetAsset.mint]);
-        outputPriceUsd = prices[targetAsset.mint]?.priceUsd ?? 1;
+        const p = prices[targetAsset.mint]?.priceUsd;
+        if (p && p > 0) outputPriceUsd = p;
       } catch {
-        outputPriceUsd = targetAsset.symbol.includes('SOL') ? 170 : 1;
+        // leave undefined
       }
-    } else if (targetAsset.symbol.includes('SOL')) {
-      outputPriceUsd = 175;
     }
 
     const quotes = await Promise.all(

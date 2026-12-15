@@ -295,7 +295,8 @@ describe('Deterministic Tax-Lot Engine (FIFO / LIFO / HIFO)', () => {
 
     const fifo = calculateTaxForMethod(normalized, 'FIFO');
     expect(fifo.disposals).toHaveLength(1);
-    expect(fifo.disposals[0].missingBasisWarning).toBe(false);
+    // Basis of transferred-in tokens can't be known for sure (self-transfer vs airdrop), so it is flagged for review
+    expect(fifo.disposals[0].missingBasisWarning).toBe(true);
     expect(fifo.disposals[0].costBasisUsd).toBe(200);
     expect(fifo.disposals[0].proceedsUsd).toBe(300);
     expect(fifo.disposals[0].gainLossUsd).toBe(100);
@@ -351,5 +352,55 @@ describe('Deterministic Tax-Lot Engine (FIFO / LIFO / HIFO)', () => {
     expect(res.methods.HIFO.ordinaryIncomeOffsetFiat).toBe(3000);
     expect(res.methods.HIFO.lossCarryforwardFiat).toBe(2500);
     expect(res.savingsExplanation).toContain('$0 crypto tax owed');
+  });
+
+  it('reports only disposals inside the tax year but still consumes earlier lots', () => {
+    const txs: NormalizedTransaction[] = [
+      makeTx({ id: 'b1', type: 'BUY', timestampUtc: '2025-01-05T00:00:00Z', quantity: 10, unitPriceUsd: 50 }),
+      makeTx({ id: 'b2', type: 'BUY', timestampUtc: '2025-03-05T00:00:00Z', quantity: 10, unitPriceUsd: 80 }),
+      // 2025 sale: consumes the $50 lot under FIFO but is not a 2026 event
+      makeTx({ id: 's2025', type: 'SELL', timestampUtc: '2025-06-01T00:00:00Z', quantity: 10, unitPriceUsd: 200 }),
+      makeTx({ id: 's2026', type: 'SELL', timestampUtc: '2026-04-01T00:00:00Z', quantity: 10, unitPriceUsd: 100 }),
+    ];
+    const fifo = calculateTaxForMethod(txs, 'FIFO', { taxYear: 2026 });
+    expect(fifo.disposals).toHaveLength(1);
+    expect(fifo.otherYearDisposalsCount).toBe(1);
+    expect(fifo.disposals[0].costBasisUsd).toBe(800);
+    expect(fifo.netGainLossUsd).toBe(200);
+  });
+
+  it('treats transfers out as non-taxable moves that carry lots away', () => {
+    const txs: NormalizedTransaction[] = [
+      makeTx({ id: 'b1', type: 'BUY', timestampUtc: '2026-01-05T00:00:00Z', quantity: 10, unitPriceUsd: 50 }),
+      makeTx({ id: 'out', type: 'TRANSFER_OUT', timestampUtc: '2026-02-05T00:00:00Z', quantity: 4, unitPriceUsd: 300 }),
+      makeTx({ id: 's1', type: 'SELL', timestampUtc: '2026-03-05T00:00:00Z', quantity: 6, unitPriceUsd: 60 }),
+    ];
+    const fifo = calculateTaxForMethod(txs, 'FIFO', { taxYear: 2026 });
+    expect(fifo.transfersOutCount).toBe(1);
+    expect(fifo.disposals).toHaveLength(1);
+    expect(fifo.netGainLossUsd).toBe(60);
+    expect(fifo.openLots).toHaveLength(0);
+  });
+
+  it('excludes unpriced sales from totals instead of inventing a $0-proceeds loss', () => {
+    const txs: NormalizedTransaction[] = [
+      makeTx({ id: 'b1', type: 'BUY', mint: 'MemeMint', symbol: 'MEME', timestampUtc: '2026-01-05T00:00:00Z', quantity: 1000, unitPriceUsd: 2 }),
+      makeTx({
+        id: 's1',
+        type: 'SELL',
+        mint: 'MemeMint',
+        symbol: 'MEME',
+        timestampUtc: '2026-03-05T00:00:00Z',
+        quantity: 1000,
+        unitPriceUsd: null,
+        totalUsd: null,
+        unpriced: true,
+      }),
+    ];
+    const fifo = calculateTaxForMethod(txs, 'FIFO', { taxYear: 2026 });
+    expect(fifo.unpricedDisposalsCount).toBe(1);
+    expect(fifo.disposals).toHaveLength(0);
+    expect(fifo.netGainLossUsd).toBe(0);
+    expect(fifo.openLots).toHaveLength(0);
   });
 });

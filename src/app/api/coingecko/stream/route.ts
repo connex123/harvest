@@ -4,13 +4,32 @@ import { subscribeToLiveTokens, getWsStatus } from '@/lib/coingecko/wsManager';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+const SOLANA_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const MAX_ACTIVE_STREAMS = 200;
+let activeStreams = 0;
+
 export async function GET(request: NextRequest) {
   const mintsParam = request.nextUrl.searchParams.get('mints') || '';
-  const mints = mintsParam
-    .split(',')
-    .map((m) => m.trim())
-    .filter(Boolean)
-    .slice(0, 25);
+  const mints = Array.from(
+    new Set(
+      mintsParam
+        .split(',')
+        .map((m) => m.trim())
+        .filter((m) => SOLANA_MINT_PATTERN.test(m))
+    )
+  ).slice(0, 25);
+
+  if (activeStreams >= MAX_ACTIVE_STREAMS) {
+    return new Response('Too many live price streams right now. Please retry shortly.', { status: 503 });
+  }
+  activeStreams += 1;
+  let released = false;
+  const release = () => {
+    if (!released) {
+      released = true;
+      activeStreams = Math.max(0, activeStreams - 1);
+    }
+  };
 
   const encoder = new TextEncoder();
   const listenerId = `sse_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -58,6 +77,7 @@ export async function GET(request: NextRequest) {
       request.signal.addEventListener('abort', () => {
         if (heartbeat) clearInterval(heartbeat);
         if (unsubscribe) unsubscribe();
+        release();
         try {
           controller.close();
         } catch {
@@ -68,6 +88,7 @@ export async function GET(request: NextRequest) {
     cancel() {
       if (heartbeat) clearInterval(heartbeat);
       if (unsubscribe) unsubscribe();
+      release();
     },
   });
 

@@ -78,9 +78,15 @@ export default function DashboardPage() {
       {payload.warnings.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs text-slate-600">
           <span>
-            {payload.mode === 'demo'
-              ? 'Viewing sample 2026 portfolio with live CoinGecko market pricing.'
-              : payload.warnings[0]}
+            {payload.mode === 'demo' ? (
+              'Viewing a sample 2026 portfolio (made-up trades, live CoinGecko prices).'
+            ) : (
+              <span className="flex flex-col gap-1">
+                {payload.warnings.map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </span>
+            )}
           </span>
           <Link
             href="/"
@@ -309,8 +315,24 @@ export default function DashboardPage() {
 
             {payload.taxResult.missingBasisTotalCount > 0 && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-                <strong>Missing Purchase History Note:</strong>{' '}
-                {payload.taxResult.missingBasisTotalCount} disposal row(s) were sold without an earlier buy found inside this sync window, so Harvest conservatively assumed a $0 cost basis.
+                <strong>Cost basis needs review:</strong>{' '}
+                {payload.taxResult.missingBasisTotalCount} sale row(s) either had no earlier purchase in the synced history (Harvest assumed a $0 cost, which can overstate gains) or came from tokens that arrived by transfer (market value on arrival was used). Check these before filing.
+              </div>
+            )}
+
+            {(activeSummary.unpricedDisposalsCount ?? 0) > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                <strong>Unpriced sales:</strong> {activeSummary.unpricedDisposalsCount} sale(s) in{' '}
+                {activeSummary.taxYear} had no CoinGecko price, so they are left out of the totals rather than guessed. Add them manually.
+              </div>
+            )}
+
+            {((activeSummary.transfersOutCount ?? 0) > 0 || (activeSummary.otherYearDisposalsCount ?? 0) > 0) && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                {(activeSummary.transfersOutCount ?? 0) > 0 &&
+                  `${activeSummary.transfersOutCount} transfer(s) out of this wallet were treated as moves to your own wallets (not sales). `}
+                {(activeSummary.otherYearDisposalsCount ?? 0) > 0 &&
+                  `${activeSummary.otherYearDisposalsCount} sale(s) from other years were used for cost tracking but aren't part of the ${activeSummary.taxYear} totals.`}
               </div>
             )}
 

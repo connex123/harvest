@@ -41,10 +41,12 @@ export async function getJupiterOrder(params: {
   const outputMint = normalizeMintForCoinGecko('solana', params.outputMint);
   const outDecimals = params.outputDecimals ?? 6;
   const fallbackUsd = Math.max(0, params.fallbackInUsd ?? 0);
-  const outPrice = Math.max(0.0001, params.fallbackOutPriceUsd ?? 1);
+  // Unknown output price => we can still estimate USD out, but not the token amount.
+  const outPriceKnown = params.fallbackOutPriceUsd !== undefined && params.fallbackOutPriceUsd > 0;
+  const outPrice = outPriceKnown ? (params.fallbackOutPriceUsd as number) : 1;
 
   if (params.simulateOnly) {
-    const outUi = (fallbackUsd * 0.996) / outPrice;
+    const outUi = outPriceKnown ? (fallbackUsd * 0.996) / outPrice : 0;
     const outAtomic = Math.max(0, Math.floor(outUi * 10 ** outDecimals)).toString();
     return {
       inputMint,
@@ -93,7 +95,9 @@ export async function getJupiterOrder(params: {
       const estimatedOutUsd =
         typeof data.outUsdValue === 'number'
           ? data.outUsdValue
-          : outUi * outPrice;
+          : outPriceKnown
+            ? outUi * outPrice
+            : fallbackUsd;
 
       return {
         inputMint,
@@ -119,7 +123,7 @@ export async function getJupiterOrder(params: {
     // Fall through to CoinGecko spot estimate
   }
 
-  const outUi = (fallbackUsd * 0.995) / outPrice;
+  const outUi = outPriceKnown ? (fallbackUsd * 0.995) / outPrice : 0;
   const outAtomic = Math.max(0, Math.floor(outUi * 10 ** outDecimals)).toString();
   return {
     inputMint,

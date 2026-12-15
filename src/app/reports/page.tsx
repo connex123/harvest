@@ -104,6 +104,7 @@ export default function ReportsPage() {
           method: selectedMethod,
           currency,
           result: payload.taxResult,
+          sample: payload.mode === 'demo',
           walletMeta: {
             solanaAddress: payload.solanaAddress,
             evmAddress: payload.evmAddress,
@@ -120,9 +121,10 @@ export default function ReportsPage() {
       const a = document.createElement('a');
       a.href = url;
       a.download =
-        format === 'csv'
+        (payload.mode === 'demo' ? 'SAMPLE-' : '') +
+        (format === 'csv'
           ? `harvest-form-8949-2026-${selectedMethod.toLowerCase()}.csv`
-          : `harvest-capital-gains-2026-${selectedMethod.toLowerCase()}.pdf`;
+          : `harvest-capital-gains-2026-${selectedMethod.toLowerCase()}.pdf`);
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -147,10 +149,10 @@ export default function ReportsPage() {
       <div className="flex flex-col justify-between gap-4 pt-2 sm:flex-row sm:items-end">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Your 2026 tax packet is ready
+            {payload.mode === 'demo' ? 'Your sample 2026 tax packet' : 'Your 2026 tax packet is ready'}
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">
-            Download your files below to upload into TurboTax, H&amp;R Block, or send to your accountant.
+            Download your files below to review in your tax software or send to your accountant.
           </p>
         </div>
 
@@ -178,6 +180,24 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      {payload.mode === 'demo' && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <strong>Sample data.</strong> These reports come from the demo portfolio, not a real wallet, and every
+          download is marked SAMPLE. Scan your own wallet to create real forms.
+        </div>
+      )}
+
+      {payload.mode === 'live' &&
+        (summary.missingBasisCount > 0 || summary.unpricedDisposalsCount > 0) && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <strong>Check before filing:</strong>{' '}
+            {summary.missingBasisCount > 0 &&
+              `${summary.missingBasisCount} row(s) have a cost basis that needs review (marked in the files). `}
+            {summary.unpricedDisposalsCount > 0 &&
+              `${summary.unpricedDisposalsCount} sale(s) couldn't be priced and are not included.`}
+          </div>
+        )}
+
       {exportError && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           {exportError}
@@ -195,7 +215,7 @@ export default function ReportsPage() {
               Tax Software Spreadsheet (Form 8949 CSV)
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Ready for TurboTax, H&amp;R Block, TaxAct, or your CPA. Every disposal cites its exact CoinGecko OHLCV timestamp.
+              Form 8949-style rows in USD, short-term first, for your tax software or CPA. Each row cites the CoinGecko price source used.
             </p>
           </div>
           <button
@@ -222,7 +242,7 @@ export default function ReportsPage() {
               Printable Tax Summary (Capital Gains PDF)
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Clean 2026 overview with verified CoinGecko timestamps, short vs. long-term totals, and methodology summary for your records.
+              Clean 2026 overview with CoinGecko price timestamps, short vs. long-term totals, and methodology summary for your records.
             </p>
           </div>
           <button
@@ -286,10 +306,10 @@ export default function ReportsPage() {
             <FileText className="h-4 w-4 shrink-0 text-slate-600" />
             <div>
               <div className="text-sm font-semibold text-slate-900">
-                Inspect verified line-by-line audit trail ({filteredDisposals.length} trades)
+                Inspect line-by-line audit trail ({filteredDisposals.length} trades)
               </div>
               <div className="text-xs text-slate-500">
-                Every trade cites its exact CoinGecko historical price timestamp
+                Each trade shows the CoinGecko price source and timestamp used
               </div>
             </div>
           </div>

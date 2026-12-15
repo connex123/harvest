@@ -271,6 +271,12 @@ export async function getWalletPnl(
   };
 }
 
+export interface PagedResult<T> {
+  items: T[];
+  /** True when more history exists beyond the pages fetched. */
+  truncated: boolean;
+}
+
 export interface RawWalletTrade {
   id: string;
   txHash: string;
@@ -293,17 +299,17 @@ export async function getWalletTrades(
   network: ChainId,
   address: string,
   maxPages = 4
-): Promise<RawWalletTrade[]> {
-  const cacheKey = `cg:trades:${network}:${address}:p${maxPages}`;
-  const cached = getCached<RawWalletTrade[]>(cacheKey);
-  if (cached !== null) {
+): Promise<PagedResult<RawWalletTrade>> {
+  const cacheKey = `cg:trades:v2:${network}:${address}:p${maxPages}`;
+  const cached = getCached<PagedResult<RawWalletTrade>>(cacheKey);
+  if (cached !== null && Array.isArray(cached.items)) {
     recordApiTrace({
       endpoint: `/onchain/networks/${network}/wallets/${address}/trades`,
       network,
       cacheHit: true,
       status: 200,
       durationMs: 0,
-      purpose: `Fetch paginated wallet swap history (${cached.length} trades cached)`,
+      purpose: `Fetch paginated wallet swap history (${cached.items.length} trades cached)`,
     });
     return cached;
   }
@@ -357,12 +363,17 @@ export async function getWalletTrades(
     const meta: Record<string, unknown> = (raw?.meta as Record<string, unknown> | undefined) ?? {};
     const nextCursor: string | null =
       typeof meta.next_cursor === 'string' && meta.next_cursor ? meta.next_cursor : null;
-    if (!nextCursor || items.length === 0) break;
+    if (!nextCursor || items.length === 0) {
+      cursor = null;
+      break;
+    }
     cursor = nextCursor;
   }
 
-  setCached(cacheKey, results, 300);
-  return results;
+  // A cursor left over after the last page means older history exists that we did not fetch.
+  const paged = { items: results, truncated: cursor !== null };
+  setCached(cacheKey, paged, 300);
+  return paged;
 }
 
 export interface RawWalletTransfer {
@@ -381,17 +392,17 @@ export async function getWalletTransfers(
   network: ChainId,
   address: string,
   maxPages = 3
-): Promise<RawWalletTransfer[]> {
-  const cacheKey = `cg:transfers:${network}:${address}:p${maxPages}`;
-  const cached = getCached<RawWalletTransfer[]>(cacheKey);
-  if (cached !== null) {
+): Promise<PagedResult<RawWalletTransfer>> {
+  const cacheKey = `cg:transfers:v2:${network}:${address}:p${maxPages}`;
+  const cached = getCached<PagedResult<RawWalletTransfer>>(cacheKey);
+  if (cached !== null && Array.isArray(cached.items)) {
     recordApiTrace({
       endpoint: `/onchain/networks/${network}/wallets/${address}/transfers`,
       network,
       cacheHit: true,
       status: 200,
       durationMs: 0,
-      purpose: `Fetch wallet token transfers (${cached.length} transfers cached)`,
+      purpose: `Fetch wallet token transfers (${cached.items.length} transfers cached)`,
     });
     return cached;
   }
@@ -439,12 +450,17 @@ export async function getWalletTransfers(
     const meta: Record<string, unknown> = (raw?.meta as Record<string, unknown> | undefined) ?? {};
     const nextCursor: string | null =
       typeof meta.next_cursor === 'string' && meta.next_cursor ? meta.next_cursor : null;
-    if (!nextCursor || items.length === 0) break;
+    if (!nextCursor || items.length === 0) {
+      cursor = null;
+      break;
+    }
     cursor = nextCursor;
   }
 
-  setCached(cacheKey, results, 300);
-  return results;
+  // A cursor left over after the last page means older history exists that we did not fetch.
+  const paged = { items: results, truncated: cursor !== null };
+  setCached(cacheKey, paged, 300);
+  return paged;
 }
 
 export type OhlcvCandle = [number, number, number, number, number, number];
@@ -701,8 +717,16 @@ export async function getSimpleTokenPrices(
   return result;
 }
 
-export async function getFiatFxRates(): Promise<FxRates> {
+/** Like getFiatFxRates, but also says whether the rates are live CoinGecko data or built-in fallbacks. */
+export async function getFiatFxRatesWithStatus(): Promise<{ rates: FxRates; live: boolean }> {
+  const live = { value: true };
+  const rates = await getFiatFxRates(live);
+  return { rates, live: live.value };
+}
+
+export async function getFiatFxRates(liveFlag?: { value: boolean }): Promise<FxRates> {
   if (!hasCoinGeckoApiKey()) {
+    if (liveFlag) liveFlag.value = false;
     return { ...DEFAULT_FX_RATES };
   }
 
@@ -729,6 +753,7 @@ export async function getFiatFxRates(): Promise<FxRates> {
     };
     return rates;
   } catch {
+    if (liveFlag) liveFlag.value = false;
     return { ...DEFAULT_FX_RATES };
   }
 }

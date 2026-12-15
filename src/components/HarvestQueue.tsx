@@ -72,10 +72,6 @@ export function HarvestQueue() {
     const mints = readyPositions.map((p) => p.mint).join(',');
     const source = new EventSource(`/api/coingecko/stream?mints=${encodeURIComponent(mints)}`);
 
-    source.addEventListener('status', () => {
-      setStreamConnected(true);
-    });
-
     source.addEventListener('price', (ev) => {
       try {
         const tick = JSON.parse((ev as MessageEvent).data) as {
@@ -84,6 +80,8 @@ export function HarvestQueue() {
           updatedAtUtc: string;
         };
         if (tick?.mint && Number.isFinite(tick.priceUsd)) {
+          // "Live prices" only once a real CoinGecko price tick has arrived
+          setStreamConnected(true);
           setLivePrices((prev) => ({
             ...prev,
             [tick.mint]: { priceUsd: tick.priceUsd, updatedAt: tick.updatedAtUtc },
@@ -146,13 +144,15 @@ export function HarvestQueue() {
   const isTargetStablecoin =
     targetAsset.mint === SOLANA_USDC_MINT || targetAsset.symbol === 'USDT';
 
-  const solSpotUsd =
-    payload?.holdings.find((h) => h.symbol === 'SOL')?.priceUsd ?? 168;
-  const targetPriceUsd = isTargetStablecoin ? 1 : solSpotUsd * 1.05;
+  // Only show a token amount when we have a real price for the target (stablecoins = $1, or
+  // the wallet already holds it). Otherwise show the USD value alone.
+  const heldTargetPriceUsd =
+    payload?.holdings.find((h) => h.chain === 'solana' && h.mint === targetAsset.mint)?.priceUsd ?? null;
+  const targetPriceUsd: number | null = isTargetStablecoin ? 1 : heldTargetPriceUsd;
   const estimatedTargetTokenQty =
-    projection && targetPriceUsd > 0
+    projection && targetPriceUsd !== null && targetPriceUsd > 0
       ? projection.estimatedProceedsUsd / targetPriceUsd
-      : 0;
+      : null;
 
   const canSignLive = Boolean(
     payload &&
@@ -203,6 +203,21 @@ export function HarvestQueue() {
         warning?: string;
       }>;
 
+      if (isDemoOrSim && payload.mode === 'live') {
+        // A real wallet that wasn't signed for: show the projected impact only. Nothing was sold,
+        // so nothing is written into the wallet's tax records or Form 8949.
+        setExecMessage(
+          `Preview only — nothing was sold. Selling these ${quotes.length} token(s) would realize ${formatCurrencyAmount(
+            Math.abs(quoteData.totalRealizedLossUsd) * fxRate,
+            currency
+          )} in losses for ~${formatCurrencyAmount(
+            quoteData.totalEstimatedOutUsd * fxRate,
+            currency
+          )} of ${targetAsset.symbol}. Your tax summary and forms are unchanged. Connect this wallet to sign the swaps for real.`
+        );
+        return;
+      }
+
       if (isDemoOrSim) {
         const nowIso = new Date().toISOString();
         const receiptsOut: HarvestExecutionReceipt[] = quotes.map((q) => ({
@@ -210,7 +225,9 @@ export function HarvestQueue() {
           symbol: q.symbol,
           lossRealizedUsd: Math.min(0, q.unrealizedPnlUsd),
           estimatedOutUsd: q.estimatedOutUsd,
+          outAmountUi: q.outAmountUi,
           targetSymbol: targetAsset.symbol,
+          targetMint: targetAsset.mint,
           signature: null,
           explorerUrl: null,
           simulated: true,
@@ -218,7 +235,7 @@ export function HarvestQueue() {
         }));
         recordCompletedHarvest(receiptsOut);
         setExecMessage(
-          `Simulated harvest complete: realized ${formatCurrencyAmount(
+          `Sample harvest complete (demo — nothing was sold): realized ${formatCurrencyAmount(
             Math.abs(quoteData.totalRealizedLossUsd) * fxRate,
             currency
           )} in 2026 tax losses into ${quoteData.totalEstimatedOutUi.toFixed(
@@ -226,7 +243,7 @@ export function HarvestQueue() {
           )} ${targetAsset.symbol} (${formatCurrencyAmount(
             quoteData.totalEstimatedOutUsd * fxRate,
             currency
-          )}). Your 2026 Summary & Tax Packet are updated.`
+          )}). The sample 2026 Summary & Tax Packet are updated.`
         );
         return;
       }
@@ -297,7 +314,9 @@ export function HarvestQueue() {
               symbol: r.symbol,
               lossRealizedUsd: Math.min(0, matched?.unrealizedPnlUsd ?? 0),
               estimatedOutUsd: matched?.estimatedOutUsd ?? 0,
+              outAmountUi: matched?.outAmountUi ?? 0,
               targetSymbol: targetAsset.symbol,
+              targetMint: targetAsset.mint,
               signature: r.signature,
               explorerUrl: r.explorerUrl,
               simulated: false,
@@ -306,11 +325,17 @@ export function HarvestQueue() {
           }
         );
 
+      const failedCount = (execData.results ?? []).length - succeededItems.length;
       if (succeededItems.length > 0) {
         recordCompletedHarvest(succeededItems);
         setExecMessage(
           `Executed ${succeededItems.length} swap(s) on Solana mainnet via Jupiter Swap v2.`
         );
+        if (failedCount > 0) {
+          setExecError(
+            `${failedCount} swap(s) did not go through and were not recorded. Those tokens are still in your wallet — you can try them again.`
+          );
+        }
       } else {
         setExecError(
           'Swap submission did not confirm on-chain. Check wallet balance and try again.'
@@ -330,10 +355,12 @@ export function HarvestQueue() {
         (projection?.estimatedProceedsUsd ?? 0) * fxRate,
         currency
       )} ${targetAsset.symbol}`
-    : `${estimatedTargetTokenQty.toFixed(3)} ${targetAsset.symbol} (~${formatCurrencyAmount(
-        (projection?.estimatedProceedsUsd ?? 0) * fxRate,
-        currency
-      )})`;
+    : estimatedTargetTokenQty !== null
+      ? `${estimatedTargetTokenQty.toFixed(3)} ${targetAsset.symbol} (~${formatCurrencyAmount(
+          (projection?.estimatedProceedsUsd ?? 0) * fxRate,
+          currency
+        )})`
+      : `${formatCurrencyAmount((projection?.estimatedProceedsUsd ?? 0) * fxRate, currency)} of ${targetAsset.symbol}`;
 
   return (
     <div className="space-y-5">
@@ -430,15 +457,15 @@ export function HarvestQueue() {
           <div className="p-8 text-center text-sm text-slate-500">
             {harvestedMints.length > 0
               ? 'All eligible tax-loss positions in this session have been harvested!'
-              : 'No liquid Solana holdings with unrealized losses below -$5.00 were found for this wallet.'}
+              : `No liquid Solana holdings with unrealized losses below -${formatCurrencyAmount(5 * fxRate, currency)} were found for this wallet. Harvest needs a cost basis to spot a loss, so tokens with no purchase history found aren't listed.`}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {liveEnrichedReady.map((pos) => {
               const checked = selectedHarvestMints.includes(pos.mint);
               const safetyTooltip = `GeckoTerminal GT Score: ${
-                pos.gtScore !== null ? Math.round(pos.gtScore) : 'OK'
-              }/100 · Pool Liquidity: ${formatCurrencyAmount(
+                pos.gtScore !== null ? `${Math.round(pos.gtScore)}/100` : 'not scored (native SOL)'
+              } · Pool Liquidity: ${formatCurrencyAmount(
                 pos.topPoolReserveUsd * fxRate,
                 currency
               )} · ${

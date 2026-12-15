@@ -95,7 +95,9 @@ export function evaluateHarvestCandidate(
   const gtScore = input.gtScore !== null && input.gtScore !== undefined ? safeNum(input.gtScore, 0) : null;
 
   const liquidPool = topReserve >= MIN_POOL_RESERVE_USD;
-  const healthyGtScore = gtScore !== null && gtScore >= MIN_GT_SCORE;
+  // Native SOL is the chain's base asset: it has no rug risk to score, so it skips the GT check
+  // instead of being given a made-up score.
+  const healthyGtScore = isSol || (gtScore !== null && gtScore >= MIN_GT_SCORE);
   const meaningfulOutput = currentValueUsd > MIN_SWAP_OUTPUT_USD;
   const estimatedTaxSavingsUsd = Math.abs(scaledUnrealizedUsd) * taxRate;
   const worthGasFee = estimatedTaxSavingsUsd > ESTIMATED_SOLANA_TX_FEE_USD;

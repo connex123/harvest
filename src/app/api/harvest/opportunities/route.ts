@@ -90,7 +90,6 @@ export async function POST(request: NextRequest) {
       const prof = profRes.status === 'fulfilled' ? profRes.value : null;
       const norm = normalizeMintForCoinGecko('solana', b.address);
       const stat = pnl.tokenStatsByAddress[b.address] ?? pnl.tokenStatsByAddress[norm];
-      const isSol = b.address === SOLANA_NATIVE_MINT;
       const priceUsd = b.priceUsd ?? prof?.priceUsd ?? 0;
       const avgCostUsd = stat?.avgBuyPriceUsd ?? null;
       const computedUnrealized =
@@ -109,7 +108,7 @@ export async function POST(request: NextRequest) {
         topPoolAddress: prof?.topPoolAddress ?? null,
         topPoolReserveUsd: prof?.topPoolReserveUsd ?? b.totalReserveUsd,
         totalReserveUsd: prof?.totalReserveUsd ?? b.totalReserveUsd,
-        gtScore: prof?.gtScore ?? (isSol ? 98 : null),
+        gtScore: prof?.gtScore ?? null,
         mintAuthority: prof?.mintAuthority ?? null,
         freezeAuthority: prof?.freezeAuthority ?? null,
       };

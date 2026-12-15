@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PublicKey } from '@solana/web3.js';
 import { z } from 'zod';
 import {
   SOLANA_NATIVE_MINT,
@@ -6,7 +7,7 @@ import {
   SOLANA_WRAPPED_MINT,
 } from '@/lib/constants';
 import {
-  getFiatFxRates,
+  getFiatFxRatesWithStatus,
   getTokenMarketProfile,
   getTokensMulti,
   getWalletBalances,
@@ -29,6 +30,7 @@ import {
 } from '@/lib/tax/lotEngine';
 import {
   ChainId,
+  FxRates,
   NormalizedTransaction,
   SupportedCurrency,
   WalletHoldingView,
@@ -37,6 +39,17 @@ import {
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+const HISTORY_MAX_PAGES = 8;
+
+function isValidSolanaAddress(value: string): boolean {
+  try {
+    new PublicKey(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const SyncWalletSchema = z.object({
   solanaAddress: z.string().trim().min(10).max(128).optional(),
@@ -51,7 +64,7 @@ async function fetchChainHistoryAndHoldings(params: {
   chain: ChainId;
   address: string;
   currency: SupportedCurrency;
-  fxRates: Awaited<ReturnType<typeof getFiatFxRates>>;
+  fxRates: FxRates;
 }) {
   const { chain, address, currency, fxRates } = params;
   const warnings: string[] = [];
@@ -59,8 +72,8 @@ async function fetchChainHistoryAndHoldings(params: {
   const [balancesRes, pnlRes, tradesRes, transfersRes] = await Promise.allSettled([
     getWalletBalances(chain, address),
     getWalletPnl(chain, address),
-    getWalletTrades(chain, address, 3),
-    getWalletTransfers(chain, address, 3),
+    getWalletTrades(chain, address, HISTORY_MAX_PAGES),
+    getWalletTransfers(chain, address, HISTORY_MAX_PAGES),
   ]);
 
   const balances = balancesRes.status === 'fulfilled' ? balancesRes.value : [];
@@ -69,11 +82,22 @@ async function fetchChainHistoryAndHoldings(params: {
   }
 
   const pnl = pnlRes.status === 'fulfilled' ? pnlRes.value : { totalRealizedPnlUsd: null, totalUnrealizedPnlUsd: null, tokenStatsByAddress: {} };
-  const trades = tradesRes.status === 'fulfilled' ? tradesRes.value : [];
-  const transfers = transfersRes.status === 'fulfilled' ? transfersRes.value : [];
+  const trades = tradesRes.status === 'fulfilled' ? tradesRes.value.items : [];
+  const transfers = transfersRes.status === 'fulfilled' ? transfersRes.value.items : [];
 
   if (tradesRes.status === 'rejected') {
-    warnings.push(`${chain.toUpperCase()} trade history limited: ${String(tradesRes.reason)}`);
+    warnings.push(`${chain.toUpperCase()} trade history unavailable: ${String(tradesRes.reason)}`);
+  }
+  if (transfersRes.status === 'rejected') {
+    warnings.push(`${chain.toUpperCase()} transfer history unavailable: ${String(transfersRes.reason)}`);
+  }
+  if (
+    (tradesRes.status === 'fulfilled' && tradesRes.value.truncated) ||
+    (transfersRes.status === 'fulfilled' && transfersRes.value.truncated)
+  ) {
+    warnings.push(
+      `${chain.toUpperCase()} wallet has more history than Harvest loaded. Older purchases may be missing, so some cost bases may be too low — check flagged rows before filing.`
+    );
   }
 
   const transactions = normalizeWalletHistory({ chain, trades, transfers });
@@ -236,8 +260,9 @@ async function fetchChainHistoryAndHoldings(params: {
     return {
       chain,
       mint: b.address,
-      symbol: cleanSymbol(b.symbol),
-      name: b.name,
+      // Native SOL and wrapped SOL (a token account) are separate balances: label them apart
+      symbol: chain === 'solana' && b.address === SOLANA_WRAPPED_MINT ? 'WSOL' : cleanSymbol(b.symbol),
+      name: chain === 'solana' && b.address === SOLANA_WRAPPED_MINT ? 'Wrapped SOL' : b.name,
       decimals: b.decimals,
       logoUrl,
       balance: b.balance,
@@ -287,6 +312,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(demoPayload);
     }
 
+    if (!isValidSolanaAddress(solanaAddress)) {
+      return NextResponse.json(
+        { error: "That doesn't look like a Solana wallet address. Check it and try again." },
+        { status: 400 }
+      );
+    }
+
     if (!hasCoinGeckoApiKey()) {
       return NextResponse.json(
         {
@@ -297,7 +329,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const fxRates = await getFiatFxRates();
+    const { rates: fxRates, live: fxLive } = await getFiatFxRatesWithStatus();
+    const fxWarnings: string[] = [];
+    if (currency !== 'USD') {
+      fxWarnings.push(
+        fxLive
+          ? `${currency} amounts use today's CoinGecko exchange rate, not the rate on each trade date. Your tax authority may require the trade-date rate.`
+          : `Live ${currency} exchange rates were unavailable, so approximate built-in rates are being used. Switch to USD or retry for accurate figures.`
+      );
+    }
     const cleanEvm = evmAddress && evmAddress.trim().length >= 10 ? evmAddress.trim() : null;
     const targetEvmNet: 'base' | 'eth' = evmNetwork === 'eth' ? 'eth' : 'base';
 
@@ -327,6 +367,7 @@ export async function POST(request: NextRequest) {
       ...(evmData ? evmData.transactions : []),
     ];
     const warnings = [
+      ...fxWarnings,
       ...solData.warnings,
       ...(evmData ? evmData.warnings : []),
     ];
@@ -397,11 +438,10 @@ export async function POST(request: NextRequest) {
     const harvestInputs: HarvestCandidateInput[] = topLossCandidates.map((h, idx) => {
       const profRes = profilesRes[idx];
       const prof = profRes.status === 'fulfilled' ? profRes.value : null;
-      const isSol = h.mint === SOLANA_NATIVE_MINT;
       const effectivePrice = h.priceUsd ?? prof?.priceUsd ?? 0;
 
       if (prof) {
-        h.gtScore = prof.gtScore ?? (isSol ? 98 : null);
+        h.gtScore = prof.gtScore ?? null;
         h.topPoolReserveUsd = Math.max(h.topPoolReserveUsd, prof.topPoolReserveUsd);
         if (!h.logoUrl && prof.logoUrl) h.logoUrl = prof.logoUrl;
       }
@@ -419,7 +459,7 @@ export async function POST(request: NextRequest) {
         topPoolAddress: prof?.topPoolAddress ?? null,
         topPoolReserveUsd: prof?.topPoolReserveUsd ?? h.topPoolReserveUsd,
         totalReserveUsd: prof?.totalReserveUsd ?? h.topPoolReserveUsd,
-        gtScore: prof?.gtScore ?? (isSol ? 98 : null),
+        gtScore: prof?.gtScore ?? null,
         mintAuthority: prof?.mintAuthority ?? null,
         freezeAuthority: prof?.freezeAuthority ?? null,
         cgSourceEndpoint: `/onchain/networks/solana/tokens/${normalizeMintForCoinGecko('solana', h.mint)}?include=top_pools`,

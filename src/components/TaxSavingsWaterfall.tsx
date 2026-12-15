@@ -66,7 +66,11 @@ export function TaxSavingsWaterfall({
                 <span className="tabular-nums font-medium text-slate-700 line-through">
                   {formatCurrencyAmount(fifoTax, currency)}
                 </span>{' '}
-                under standard exchange rules.
+                with first-in, first-out (FIFO) cost tracking.
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                HIFO or LIFO only applies to sales where you picked those lots by the time of the sale (for example a
+                standing order with your wallet or broker). Otherwise FIFO is the default. Estimate only, not tax advice.
               </p>
             </>
           ) : methods[selectedMethod].netGainLossFiat < 0 ? (

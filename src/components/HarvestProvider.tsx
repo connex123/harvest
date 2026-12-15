@@ -6,6 +6,7 @@ import { compareTaxMethods } from '@/lib/tax/lotEngine';
 import {
   AccountingMethod,
   HarvestPosition,
+  NormalizedTransaction,
   SupportedCurrency,
   WalletHoldingView,
   WalletSyncPayload,
@@ -16,7 +17,10 @@ export interface HarvestExecutionReceipt {
   symbol: string;
   lossRealizedUsd: number;
   estimatedOutUsd: number;
+  /** Target-asset amount from the Jupiter quote (0 if unknown). */
+  outAmountUi?: number;
   targetSymbol: string;
+  targetMint?: string;
   signature: string | null;
   explorerUrl: string | null;
   simulated: boolean;
@@ -57,6 +61,8 @@ interface HarvestContextValue {
 }
 
 const STORAGE_KEY = 'harvest_wallet_session_v1';
+/** The quote endpoint accepts at most 10 positions per batch. */
+export const MAX_HARVEST_BATCH = 10;
 
 const HarvestContext = createContext<HarvestContextValue | null>(null);
 
@@ -139,7 +145,7 @@ export function HarvestProvider({ children }: { children: React.ReactNode }) {
       setCurrency(data.currency);
       setTaxRate(data.taxRate);
       setSelectedMethod(data.taxResult.optimalMethod);
-      setSelectedHarvestMints(data.harvestPositions.map((p) => p.mint));
+      setSelectedHarvestMints(data.harvestPositions.slice(0, MAX_HARVEST_BATCH).map((p) => p.mint));
       setHarvestedMints([]);
       setReceipts([]);
       persistSession(data, data.taxResult.optimalMethod, [], []);
@@ -288,7 +294,11 @@ export function HarvestProvider({ children }: { children: React.ReactNode }) {
 
   const toggleHarvestMint = useCallback((mint: string) => {
     setSelectedHarvestMints((prev) =>
-      prev.includes(mint) ? prev.filter((m) => m !== mint) : [...prev, mint]
+      prev.includes(mint)
+        ? prev.filter((m) => m !== mint)
+        : prev.length >= MAX_HARVEST_BATCH
+          ? prev
+          : [...prev, mint]
     );
   }, []);
 
@@ -296,7 +306,10 @@ export function HarvestProvider({ children }: { children: React.ReactNode }) {
     if (!payload) return;
     const done = new Set(harvestedMints);
     setSelectedHarvestMints(
-      payload.harvestPositions.filter((p) => !done.has(p.mint)).map((p) => p.mint)
+      payload.harvestPositions
+        .filter((p) => !done.has(p.mint))
+        .slice(0, MAX_HARVEST_BATCH)
+        .map((p) => p.mint)
     );
   }, [harvestedMints, payload]);
 
@@ -312,34 +325,75 @@ export function HarvestProvider({ children }: { children: React.ReactNode }) {
       const nextDoneMints = Array.from(new Set([...harvestedMints, ...newlyHarvestedMints]));
       const nextReceipts = [...items, ...receipts];
 
-      // Append realized SELL disposal transactions + BUY of target asset so Overview,
-      // Synced Holdings, MethodComparisonCard, and Tax Reports stay 100% synchronized.
-      const extraTxs = items
-        .map((item, idx) => {
-          const pos = payload.harvestPositions.find((p) => p.mint === item.mint);
-          if (!pos) return null;
-          const nowIso = item.executedAtUtc;
-          return {
-            id: `harvest_sell_${item.mint}_${Date.now()}_${idx}`,
-            txHash: item.signature || `harvest_sim_${item.mint.slice(0, 8)}`,
-            legIndex: 0,
-            chain: 'solana' as const,
-            type: 'SELL' as const,
-            mint: pos.mint,
-            symbol: pos.symbol,
-            name: pos.name,
-            decimals: pos.decimals,
-            quantity: pos.balance,
+      const targetSym = items[0]?.targetSymbol || 'USDC';
+      const targetMeta =
+        HARVEST_TARGET_ASSETS.find((a) => a.mint === items[0]?.targetMint) ??
+        HARVEST_TARGET_ASSETS.find((a) => a.symbol === targetSym) ??
+        HARVEST_TARGET_ASSETS[0];
+      const isStableTarget = targetMeta.mint === SOLANA_USDC_MINT || targetMeta.symbol === 'USDT';
+
+      // For each swap: a SELL of the harvested token (proceeds = quoted USD out) and a BUY of the
+      // received asset, so a later sale of that asset has a cost basis.
+      const extraTxs: NormalizedTransaction[] = [];
+      let receivedQtyTotal = 0;
+      let receivedUsdTotal = 0;
+      items.forEach((item, idx) => {
+        const pos = payload.harvestPositions.find((p) => p.mint === item.mint);
+        if (!pos) return;
+        const nowIso = item.executedAtUtc;
+        const epochSec = Math.floor(Date.parse(nowIso) / 1000);
+        const txHash = item.signature || `sample_harvest_${item.mint.slice(0, 8)}_${epochSec}`;
+        const proceedsUsd = item.estimatedOutUsd > 0 ? item.estimatedOutUsd : pos.currentValueUsd;
+        extraTxs.push({
+          id: `harvest_sell_${item.mint}_${epochSec}_${idx}`,
+          txHash,
+          legIndex: 0,
+          chain: 'solana',
+          type: 'SELL',
+          mint: pos.mint,
+          symbol: pos.symbol,
+          name: pos.name,
+          decimals: pos.decimals,
+          quantity: pos.balance,
+          timestampUtc: nowIso,
+          epochSec,
+          poolAddress: pos.topPoolAddress,
+          unitPriceUsd: pos.balance > 0 ? proceedsUsd / pos.balance : pos.currentPriceUsd,
+          totalUsd: proceedsUsd,
+          cgSourceEndpoint: pos.cgSourceEndpoint,
+          cgCandleTimestamp: nowIso,
+        });
+
+        const receivedQty =
+          item.outAmountUi && item.outAmountUi > 0
+            ? item.outAmountUi
+            : isStableTarget
+              ? proceedsUsd
+              : 0;
+        if (receivedQty > 0) {
+          receivedQtyTotal += receivedQty;
+          receivedUsdTotal += proceedsUsd;
+          extraTxs.push({
+            id: `harvest_buy_${targetMeta.mint}_${epochSec}_${idx}`,
+            txHash,
+            legIndex: 1,
+            chain: 'solana',
+            type: 'BUY',
+            mint: targetMeta.mint,
+            symbol: targetMeta.symbol,
+            name: targetMeta.name,
+            decimals: targetMeta.decimals,
+            quantity: receivedQty,
             timestampUtc: nowIso,
-            epochSec: Math.floor(Date.parse(nowIso) / 1000),
-            poolAddress: pos.topPoolAddress,
-            unitPriceUsd: pos.currentPriceUsd,
-            totalUsd: pos.currentValueUsd,
+            epochSec,
+            poolAddress: null,
+            unitPriceUsd: proceedsUsd / receivedQty,
+            totalUsd: proceedsUsd,
             cgSourceEndpoint: pos.cgSourceEndpoint,
             cgCandleTimestamp: nowIso,
-          };
-        })
-        .filter((tx): tx is NonNullable<typeof tx> => tx !== null);
+          });
+        }
+      });
 
       const updatedTransactions = [...payload.transactions, ...extraTxs];
 
@@ -371,31 +425,21 @@ export function HarvestProvider({ children }: { children: React.ReactNode }) {
         updatedHoldings.push(h);
       }
 
-      const totalProceedsUsd = items.reduce((sum, r) => sum + r.estimatedOutUsd, 0);
-      const targetSym = items[0]?.targetSymbol || 'USDC';
-      const targetMeta =
-        HARVEST_TARGET_ASSETS.find((a) => a.symbol === targetSym) ?? HARVEST_TARGET_ASSETS[0];
-      const solHolding = payload.holdings.find((h) => h.symbol === 'SOL');
-      const solPriceUsd = solHolding?.priceUsd ?? 168;
-      const targetPriceUsd =
-        targetMeta.mint === SOLANA_USDC_MINT || targetMeta.symbol === 'USDT'
-          ? 1
-          : solPriceUsd * 1.05;
-      const receivedQty = totalProceedsUsd / targetPriceUsd;
-
+      const receivedUnitUsd = receivedQtyTotal > 0 ? receivedUsdTotal / receivedQtyTotal : null;
       const existingTargetIdx = updatedHoldings.findIndex(
         (h) => h.chain === 'solana' && h.mint === targetMeta.mint
       );
-      if (existingTargetIdx >= 0) {
+      if (existingTargetIdx >= 0 && receivedQtyTotal > 0) {
         const prev = updatedHoldings[existingTargetIdx];
-        const nextBal = prev.balance + receivedQty;
+        const nextBal = prev.balance + receivedQtyTotal;
+        const unitPrice = prev.priceUsd ?? receivedUnitUsd;
         updatedHoldings[existingTargetIdx] = {
           ...prev,
           balance: nextBal,
-          priceUsd: targetPriceUsd,
-          valueUsd: nextBal * targetPriceUsd,
+          priceUsd: unitPrice,
+          valueUsd: unitPrice !== null ? nextBal * unitPrice : prev.valueUsd,
         };
-      } else if (receivedQty > 0) {
+      } else if (receivedQtyTotal > 0) {
         updatedHoldings.push({
           chain: 'solana',
           mint: targetMeta.mint,
@@ -406,15 +450,15 @@ export function HarvestProvider({ children }: { children: React.ReactNode }) {
             targetMeta.symbol === 'USDC'
               ? 'https://assets.coingecko.com/coins/images/6319/standard/usdc.png'
               : null,
-          balance: receivedQty,
-          priceUsd: targetPriceUsd,
-          valueUsd: totalProceedsUsd,
-          priceChange24hPct: 0,
-          avgCostUsd: targetPriceUsd,
+          balance: receivedQtyTotal,
+          priceUsd: receivedUnitUsd,
+          valueUsd: receivedUsdTotal,
+          priceChange24hPct: null,
+          avgCostUsd: receivedUnitUsd,
           unrealizedPnlUsd: 0,
           realizedPnlUsd: 0,
-          topPoolReserveUsd: 480_000_000,
-          gtScore: 99,
+          topPoolReserveUsd: 0,
+          gtScore: null,
         });
       }
 
